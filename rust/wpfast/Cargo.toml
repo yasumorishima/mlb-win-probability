@@ -10,8 +10,8 @@ name = "wpfast"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"] }
-numpy = "0.23"
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
+numpy = "0.30"
 
 [profile.release]
 opt-level = 3

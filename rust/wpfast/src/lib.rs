@@ -71,7 +71,7 @@ fn run_dist<'py>(
             sp.push(row.iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(k, v)| (k, *v)).collect());
         }
     }
-    let out = py.allow_threads(|| {
+    let out = py.detach(|| {
         // LU with partial pivoting of I - Mr[0]
         let mut lu = vec![0.0f64; n * n];
         for i in 0..n {
