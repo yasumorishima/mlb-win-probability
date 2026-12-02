@@ -157,12 +157,14 @@ def test_app_uses_fastbench_and_falls_back_without_rust(monkeypatch):
 
 
 def test_installed_wheel_was_built_from_this_source():
-    """A stale committed wheel (wheels/) fails here: rebuild it after any change to rust/wpfast/src/lib.rs."""
+    """A stale committed wheel (wheels/) fails here: after any change to rust/wpfast/src/lib.rs,
+    Cargo.toml or Cargo.lock (e.g. a Dependabot bump), run tools/rebuild_wpfast.sh."""
     if not FB.rust_available():
         pytest.skip("wpfast not installed")
     h = 0xcbf29ce484222325
-    for b in (ROOT / "rust" / "wpfast" / "src" / "lib.rs").read_bytes():
-        h = ((h ^ b) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+    for f in ("src/lib.rs", "Cargo.toml", "Cargo.lock"):               # same order as build.rs
+        for b in (ROOT / "rust" / "wpfast" / f).read_bytes():
+            h = ((h ^ b) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
     assert FB._wpfast.source_fnv() == f"{h:016x}"
 
 
