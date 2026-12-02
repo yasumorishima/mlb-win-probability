@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MLB WP Engine</title>
+<meta name="description" content="MLB win probability: look back at every 2022-2026 game moment by moment (bench options, the manager's calls as the model saw them) and a win-probability calculator.">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.0/plotly.min.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">⚾ <span id="title"></span></div>
+  <nav>
+    <a href="#review" id="nav-review"></a>
+    <a href="#calc" id="nav-calc"></a>
+  </nav>
+  <div class="lang">
+    <button data-lang="JA" type="button">日本語</button>
+    <button data-lang="EN" type="button">English</button>
+  </div>
+</header>
+<main id="app"><p class="muted">Loading…</p></main>
+<footer id="footer"></footer>
+</body>
+</html>

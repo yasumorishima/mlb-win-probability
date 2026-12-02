@@ -2,9 +2,9 @@
 
 イニング・アウト・走者・点差（とカウント）から、**ホームの勝利確率・局面の重要度（Leverage Index）・作戦ごとの勝率の増減**を返すエンジンと、その数字を読んで次の 1 球の前に作戦を提案する **Claude ベンチコーチ**。
 
-**[Live Demo](https://mlb-wp-engine.streamlit.app/)**（English / 日本語）
+**[公開サイト（GitHub Pages）](https://yasumorishima.github.io/mlb-win-probability/)**（日本語 / English）
 
-公開して動いているのは Streamlit デモだけです。FastAPI は手元で起動して使います。デモには API キーを置いていないので、デモからは Claude を呼びません。
+公開サイトは静的ページです。2022〜2026 年の終わった試合（レギュラーシーズンとポストシーズン）すべてについて、打席ごとの局面・ベンチの選択肢・采配の評価・試合のまとめ・「モデルならここで動いた」を、また勝率計算の全入力の組み合わせを、`site_build/` が事前に計算して置いています（以前の Streamlit アプリと同じ関数で計算し、`tests/test_site_data.py` で一致を確認）。サーバーで計算しないので、Claude も呼びません。FastAPI と Streamlit アプリは手元で起動して使います（Streamlit Community Cloud での公開は 2026-12 にやめました）。
 
 ---
 
@@ -277,7 +277,12 @@ Batch API が 12 時間進まなかったため、どの答えも読む前に事
 
 ## 使い方
 
-### Streamlit
+### 公開サイト（静的）
+
+- `site/`（HTML / JS）と `site_build/`（データ生成）。`.github/workflows/pages.yml` が、`site_build/DATA_VERSION` の番号のリリース `site-data-v<N>` が揃っていなければ全試合を Actions で計算し（季節 × 8 分割）、揃っていれば再利用して GitHub Pages に公開します。データの作り方を変えたら `DATA_VERSION` を上げてください
+- 手元での確認：`python -m site_build.build_season --season 2026 --out out/data --limit 5`、`python -m site_build.assemble --out out/data --seasons 2026`、`python -m site_build.calc_grid --out out/data/calc`、`cp site/* out/` のあと `python -m http.server -d out`
+
+### Streamlit（手元用）
 
 ```bash
 pip install -r requirements.txt
