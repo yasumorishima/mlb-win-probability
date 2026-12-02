@@ -1,0 +1,157 @@
+name: Pages
+
+# The static site (GitHub Pages): site/ (HTML/JS) + data computed ahead of time by
+# site_build/ (every finished 2022-2026 game and the WP-calculator grid).
+# The data is built only when site_build/DATA_VERSION names a release that is not
+# complete yet (release site-data-v<N> holds one tar per season part + the grid);
+# otherwise the last complete release is reused and only site/ is redeployed.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "site/**"
+      - "site_build/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SEASONS: "2022 2023 2024 2025 2026"
+  PARTS: "8"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.p.outputs.tag }}
+      need: ${{ steps.p.outputs.need }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="site-data-v$(tr -d '[:space:]' < site_build/DATA_VERSION)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx complete.txt; then
+            echo "need=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "need=true" >> "$GITHUB_OUTPUT"
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+              gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --title "Site data ${tag#site-data-}" \
+                --notes "Precomputed data of the static site (site_build/). Data (c) MLB Advanced Media, see https://gdx.mlb.com/components/copyright.txt"
+          fi
+
+  games:
+    needs: plan
+    if: needs.plan.outputs.need == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        season: [2022, 2023, 2024, 2025, 2026]
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Build games
+        env:
+          OMP_NUM_THREADS: "1"
+        run: python -m site_build.build_season --season ${{ matrix.season }} --part ${{ matrix.part }} --parts "$PARTS" --out out
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f="games_${{ matrix.season }}_${{ matrix.part }}.tar"
+          tar -cf "$f" -C out .
+          gh release upload "${{ needs.plan.outputs.tag }}" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+
+  calc:
+    needs: plan
+    if: needs.plan.outputs.need == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Build the calculator grid
+        env:
+          OMP_NUM_THREADS: "1"
+        run: python -m site_build.calc_grid --out calc --workers 4
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -cf calc.tar calc
+          gh release upload "${{ needs.plan.outputs.tag }}" calc.tar --clobber --repo "$GITHUB_REPOSITORY"
+
+  complete:
+    needs: [plan, games, calc]
+    if: needs.plan.outputs.need == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check every part and mark the release complete
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ needs.plan.outputs.tag }}"
+          mkdir -p dl data
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'games_*.tar' --dir dl
+          for f in dl/games_*.tar; do tar -xf "$f" -C data; done
+          python -m site_build.assemble --out data --seasons $SEASONS
+          cp data/build_report.json build_report.json
+          date -u +%FT%TZ > complete.txt
+          gh release upload "$tag" build_report.json complete.txt --clobber --repo "$GITHUB_REPOSITORY"
+
+  deploy:
+    needs: [plan, complete]
+    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.need == 'false' || needs.complete.result == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Assemble the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ needs.plan.outputs.tag }}"
+          mkdir -p dl _site/data
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.tar' --dir dl
+          for f in dl/games_*.tar; do tar -xf "$f" -C _site/data; done
+          tar -xf dl/calc.tar -C _site/data
+          python -m site_build.assemble --out _site/data --seasons $SEASONS
+          cp -r site/. _site/
+          touch _site/.nojekyll
+          du -sh _site; ls _site/data/index
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: dep
+        uses: actions/deploy-pages@v4
