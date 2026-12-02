@@ -1,0 +1,15 @@
+# Weekly update PRs for the Rust crate behind the look-back search (rust/wpfast).
+# Merging such a PR alone does NOT update the app: the app installs the
+# committed wheel in wheels/. Apply the bump on a working branch and run
+# tools/rebuild_wpfast.sh (rebuilds the wheel, commits it, repoints
+# requirements.txt); tests/test_fast_bench.py fails while the wheel is stale.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /rust/wpfast
+    schedule:
+      interval: weekly
+    groups:
+      rust-deps:
+        patterns: ["*"]
+    open-pull-requests-limit: 2
