@@ -257,6 +257,13 @@ Every value above except the half-life was better / worse in all four seasons as
 - rest days on top of PENX (`size_pen_x6.py --tired3`: also unavailable after pitching on 2 of the previous 3 days;
   gate: no option = frozen x5 on 2022 40 games, diff 0): +0.000266 (95% +0.000187 to +0.000346), worse in every
   season (+0.000072 / +0.000342 / +0.000217 / +0.000431) → not taken (`published/size_vs_penx_r3.json`).
+- catcher framing, dropped by bound before building (2026-12-03, cloud): HF `catcher.parquet` has framing only for
+  2015-2017; Savant's catcher-framing leaderboard (`/leaderboard/catcher-framing?...&csv=true`, 2021-2025, each year's
+  file different, md5 9488f9ff / abf738b6 / c40980a4 / 573cfe4c / 88a7e6ea) gives 1.03-1.28 runs per 1,000 called
+  pitches SD across catchers with ≥ 3,000 pitches (2015-2017: 3.1), year-to-year correlation 0.65, ~67 called
+  pitches per team-game → predictable part ~0.05 runs per game ≈ 0.5 WP points at the first pitch, Brier gain
+  ~(0.005)² × E[r²] ≈ 8e-6, below the ~4e-5 resolution of these sizings (and the catcher is not in the states
+  tables: every 2022-2025 feed would have to be fetched again).
 
 ## Next
 1. Compare with the team layer on the same rows (the team layer was
