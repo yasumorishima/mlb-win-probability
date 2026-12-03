@@ -243,6 +243,10 @@ All recalibrated out of fold and compared with the layer before them (`size_vs_b
   best arm of the proxy `proxy_recency.py`; gate: no option = `size_pen_x3.py`, diff 0): −0.000011 (95% −0.000038
   to +0.000016), by season −0.000025 / −0.000034 / −0.000027 / +0.000043 (2025 worse) → null at this size, PENT
   stays (`published/size_vs_pent_h15.json`; the PENT baseline reproduced 0.152844, as in `size_vs_penr_t1.json`).
+- inactive cut on top of PENT (`size_pen_x5.py --inactive-days X`: no relief appearance for the team in the
+  last X days → unavailable): X 3 / 5 / 7 / 10 / 14 = +0.000157 / −0.000173 / −0.000191 / −0.000165 / −0.000128
+  (`published/size_vs_pent_x*.json`) → X 7 = PENX_RECAL (`PREREG_PENX.md`, supported on 2026: −0.000178,
+  95% −0.000246 to −0.000110, `RESULTS_PENX_2026.md`).
 Every value above except the half-life was better / worse in all four seasons as stated.
 
 ## Next

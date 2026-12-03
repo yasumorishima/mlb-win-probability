@@ -1,0 +1,154 @@
+{
+ "frozen": {
+  "status_frozen": true,
+  "n_listed": 38,
+  "mismatched": {},
+  "prereg_md5": "6e7666ce12aec26b5f085d4be8774bbf",
+  "script_md5": "def9a70d7b0a38022876e305f48e8bc6"
+ },
+ "versions": {
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "pandas": "3.0.5"
+ },
+ "pred_md5": "454f6ef1ffa0f070d7e8e78c162bc61c",
+ "part_md5": {
+  "penB_w60_l5_k0_t1p0_x7_2026_part0.parquet": "c902a0fab71a06ccb04c05da8c207401",
+  "penB_w60_l5_k0_t1p0_x7_2026_part1.parquet": "b5197ca1c55ca27f33c47a5310abdce2",
+  "penB_w60_l5_k0_t1p0_x7_2026_part2.parquet": "f81dcf8f321daa7b048155e7f7828f80",
+  "penB_w60_l5_k0_t1p0_x7_2026_part3.parquet": "ae3e33d34d9954afba83c4d7a6ad003f"
+ },
+ "arms": {
+  "PENX_RECAL": {
+   "brier": 0.15435110564018373,
+   "log_loss": 0.4615069755679726,
+   "band_0.3_0.5_gap_pt": 0.6657784806906264
+  },
+  "PENT_RECAL": {
+   "brier": 0.15452906194214375,
+   "log_loss": 0.46194880845239467,
+   "band_0.3_0.5_gap_pt": 0.654864875866279
+  },
+  "TEAM": {
+   "brier": 0.15679721171307567,
+   "log_loss": 0.4674254883257454,
+   "band_0.3_0.5_gap_pt": 1.08858741524952
+  },
+  "PENX": {
+   "brier": 0.1545763980989945,
+   "log_loss": 0.4620205227742872,
+   "band_0.3_0.5_gap_pt": 2.690005076024826
+  }
+ },
+ "slices": {
+  "innings_1_6": {
+   "n": 124253,
+   "PENX_RECAL_minus_PENT_RECAL": -0.00023496895403804266,
+   "brier": {
+    "PENX_RECAL": 0.18339180827820847,
+    "PENT_RECAL": 0.18362677723224652,
+    "TEAM": 0.18651539626888564
+   }
+  },
+  "innings_7_9": {
+   "n": 57727,
+   "PENX_RECAL_minus_PENT_RECAL": -6.032700652599732e-05,
+   "brier": {
+    "PENX_RECAL": 0.09044154568756603,
+    "PENT_RECAL": 0.09050187269409202,
+    "TEAM": 0.0915073710930436
+   }
+  },
+  "innings_10_plus": {
+   "n": 2347,
+   "PENX_RECAL_minus_PENT_RECAL": -5.2857571183434554e-05,
+   "brier": {
+    "PENX_RECAL": 0.18882607048989616,
+    "PENT_RECAL": 0.18887892806107962,
+    "TEAM": 0.18935496367708618
+   }
+  },
+  "PENT_RECAL_0.0_0.1": {
+   "n": 26788,
+   "PENX_RECAL_minus_PENT_RECAL": -1.8922407849073347e-05,
+   "brier": {
+    "PENX_RECAL": 0.04001034657166232,
+    "PENT_RECAL": 0.04002926897951139,
+    "TEAM": 0.040139373199057304
+   }
+  },
+  "PENT_RECAL_0.1_0.3": {
+   "n": 24891,
+   "PENX_RECAL_minus_PENT_RECAL": -0.00024598807879549193,
+   "brier": {
+    "PENX_RECAL": 0.15703371095684943,
+    "PENT_RECAL": 0.1572796990356449,
+    "TEAM": 0.16051735489534033
+   }
+  },
+  "PENT_RECAL_0.3_0.5": {
+   "n": 31593,
+   "PENX_RECAL_minus_PENT_RECAL": -0.00036615503529587485,
+   "brier": {
+    "PENX_RECAL": 0.23745079887864665,
+    "PENT_RECAL": 0.23781695391394247,
+    "TEAM": 0.24202262939263774
+   }
+  },
+  "PENT_RECAL_0.5_0.7": {
+   "n": 44035,
+   "PENX_RECAL_minus_PENT_RECAL": -0.0002657166060330291,
+   "brier": {
+    "PENX_RECAL": 0.23785596757801578,
+    "PENT_RECAL": 0.23812168418404878,
+    "TEAM": 0.24136346318726928
+   }
+  },
+  "PENT_RECAL_0.7_0.9": {
+   "n": 28274,
+   "PENX_RECAL_minus_PENT_RECAL": -0.00010135772203049636,
+   "brier": {
+    "PENX_RECAL": 0.16118217271639929,
+    "PENT_RECAL": 0.16128353043842977,
+    "TEAM": 0.16339618936997502
+   }
+  },
+  "PENT_RECAL_0.9_1.0": {
+   "n": 28746,
+   "PENX_RECAL_minus_PENT_RECAL": -1.3154362751635904e-06,
+   "brier": {
+    "PENX_RECAL": 0.03261384586707844,
+    "PENT_RECAL": 0.0326151613033536,
+    "TEAM": 0.03258692490712282
+   }
+  }
+ },
+ "n_rows": 184327,
+ "n_games": 2429,
+ "tests": {
+  "H1_PENX_RECAL_minus_PENT_RECAL": {
+   "mean": -0.00017795630196000957,
+   "ci95": [
+    -0.0002460636502493046,
+    -0.00010974131756830926
+   ],
+   "p_one_sided": 0.0004997501249375312
+  },
+  "H2_PENX_RECAL_minus_TEAM": {
+   "mean": -0.0024461060728919294,
+   "ci95": [
+    -0.00336393154691475,
+    -0.001470595619154146
+   ],
+   "p_one_sided": 0.0004997501249375312
+  }
+ },
+ "holm_adjusted_p": {
+  "H1_PENX_RECAL_minus_PENT_RECAL": 0.0009995002498750624,
+  "H2_PENX_RECAL_minus_TEAM": 0.0009995002498750624
+ },
+ "supported": {
+  "H1_PENX_RECAL_minus_PENT_RECAL": true,
+  "H2_PENX_RECAL_minus_TEAM": true
+ }
+}

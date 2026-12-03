@@ -1,10 +1,12 @@
 """
-Per-plate-appearance home win probability for the look-back view: PENT_RECAL
-(60-day usage, five lead states, KAPPA 0.25, TAU 1; registered consequence of PREREG_PENT.md /
-RESULTS_PENT_2026.md; before that PENR_RECAL, PENW_RECAL and PEN_RECAL).
+Per-plate-appearance home win probability for the look-back view: PENX_RECAL
+(60-day usage, five lead states, KAPPA 0.25, TAU 1, relievers without a relief appearance in the last
+7 days unavailable; registered consequence of PREREG_PENX.md / RESULTS_PENX_2026.md; before that
+PENT_RECAL, PENR_RECAL, PENW_RECAL and PEN_RECAL).
 
   python research/player_layer/build_pen_wp.py --states S --pen P
-      P = dir with size_pen_x3.py --window 60 --lead5 --kappa 0.25 --tau 1 outputs penB_w60_l5_k0_t1p0_2022..2025.parquet
+      P = dir with size_pen_x5.py --window 60 --lead5 --kappa 0.25 --tau 1 --inactive-days 7 outputs penB_w60_l5_k0_t1p0_x7_2022..2025.parquet
+  (--tag penB_w60_l5_k0_t1p0 --coef published/pent_recal_coef.json rebuilds the PENT_RECAL files)
   (--tag penB_w60_l5_k0 --coef published/penr_recal_coef.json rebuilds the PENR_RECAL files)
   (--tag penB_w60 --coef published/penw_recal_coef.json rebuilds the PENW_RECAL files,
    --tag penB --coef published/pen_recal_coef.json the PEN_RECAL ones)
@@ -36,8 +38,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--states", type=Path, required=True)
     ap.add_argument("--pen", type=Path, required=True)
-    ap.add_argument("--tag", default="penB_w60_l5_k0_t1p0")
-    ap.add_argument("--coef", type=Path, default=HERE / "published/pent_recal_coef.json")
+    ap.add_argument("--tag", default="penB_w60_l5_k0_t1p0_x7")
+    ap.add_argument("--coef", type=Path, default=HERE / "published/penx_recal_coef.json")
     a = ap.parse_args()
     coef = json.loads(a.coef.read_text())
     cols = ["game_pk", "at_bat_index", "inning", "half", "outs", "scheduled_innings"]
