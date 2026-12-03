@@ -77,7 +77,7 @@ const TXT = {
     inning: "イニング", half: "表/裏", outs: "アウト数", diff: "得点差（ホーム − アウェイ）", balls: "ボール", strikes: "ストライク",
     sched: "規定イニング", r1: "1塁", r2: "2塁", r3: "3塁", xr: "延長は走者二塁から（ポストシーズンはオフ）", presets: "プリセット",
     home_leads: n => `ホーム ${n} 点リード`, away_leads: n => `アウェイ ${n} 点リード`, tie: "同点",
-    wp_home: "勝利確率（ホーム）", batting_wp: (t, p) => `${t}（攻撃中）: ${p}`, home: "ホーム", away: "アウェイ",
+    wp_home: "勝利確率（ホーム）", both_wp: (h, a, t) => `ホーム ${h}　アウェイ ${a}（${t}が攻撃中）`, home: "ホーム", away: "アウェイ",
     game_over: n => `試合終了：${n}回以降の裏でホームがリードしています。`, li_name: "レバレッジ指数",
     li_desc: "LI 1.0 = 平均 | 2.0+ = 高プレッシャー | 4.0+ = 超高",
     re_now: (er, p) => `この回の残り期待得点: ${er.toFixed(2)} · 1点以上の確率: ${pc(p)}`,
@@ -134,7 +134,7 @@ const TXT = {
     inning: "Inning", half: "Half", outs: "Outs", diff: "Score (Home − Away)", balls: "Balls", strikes: "Strikes",
     sched: "Scheduled innings", r1: "1B", r2: "2B", r3: "3B", xr: "Extra innings start with a runner on 2nd (off for postseason)", presets: "Presets",
     home_leads: n => `Home leads by ${n}`, away_leads: n => `Away leads by ${n}`, tie: "Tie game",
-    wp_home: "Win Probability (Home)", batting_wp: (t, p) => `${t} (batting): ${p}`, home: "Home", away: "Away",
+    wp_home: "Win Probability (Home)", both_wp: (h, a, t) => `Home ${h} · Away ${a} (${t} batting)`, home: "Home", away: "Away",
     game_over: n => `Game over: the home team leads in the bottom of the ${n}th or later.`, li_name: "Leverage Index",
     li_desc: "LI 1.0 = average | 2.0+ = high pressure | 4.0+ = critical",
     re_now: (er, p) => `Expected runs (rest of half): ${er.toFixed(2)} · P(score): ${pc(p)}`,
@@ -593,9 +593,10 @@ function drawSummary(body) {
       }
       const me = rt && ["pinch", "pitch_change"].includes(r.t) ? (JA() ? rt.mej : rt.mee) : kind(r.t);
       const up = r.u ? (r.u.same ? x.same : (JA() ? r.u.j : r.u.e)) : "";
-      return `<tr class="click" data-i="${i}"><td>${esc(innLabel(g.tl[r.k]))}</td><td>${esc(team[r.s])}</td><td>${esc(me)}</td><td>${esc(model)}</td><td>${esc(best)}</td><td>${esc(gap)}</td><td>${esc(up)}</td><td>${esc(r.e)}</td><td>${r.sw == null ? "" : sg(r.sw, 1)}</td><td>${esc(r.x)}</td></tr>`;
+      const cells = [innLabel(g.tl[r.k]), team[r.s], me, model, best, gap, up, r.e ? evName(r.e) : "", r.sw == null ? "" : sg(r.sw, 1), r.x];
+      return `<tr class="click" data-i="${i}">${cells.map((v, j) => `<td data-l="${esc(c[j])}" class="${v === "" || v == null ? "empty" : ""}${j === 9 ? " pbp" : ""}">${esc(v ?? "")}</td>`).join("")}</tr>`;
     }).join("");
-    const tb = el(`<div class="tablewrap" style="margin-top:8px"><table class="t"><tr>${c.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${trs}</table></div>`);
+    const tb = el(`<div class="tablewrap" style="margin-top:8px"><table class="t sum"><tr>${c.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${trs}</table></div>`);
     tb.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => jump(rows[+tr.dataset.i].k));
     body.append(tb);
     body.append(el(`<p class="muted small">${esc(x.sum_pick + " " + x.sum_note)}</p>`));
@@ -689,7 +690,7 @@ async function drawCalc(meta) {
       <div class="card"><div class="ink2">${CS.half ? x.bot : x.top} ${CS.inning} | ${CS.outs} ${JA() ? "アウト" : "out"} | ${CS.balls}-${CS.strikes}</div>${diamond(CS.r, CS.outs)}<div><b>${esc(lead)}</b></div></div>
       <div class="card"><div class="ink2">${esc(x.wp_home)}</div><div class="wpbig">${(100 * wp).toFixed(1)}%</div>
         <div style="height:10px;background:${C.away};border-radius:5px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${100 * wp}%;background:${C.home}"></div></div>
-        <div class="ink2">${esc(x.batting_wp(batTeam, (100 * bwp).toFixed(1) + "%"))}</div></div>
+        <div class="ink2">${esc(x.both_wp((100 * wp).toFixed(1) + "%", (100 * (1 - wp)).toFixed(1) + "%", batTeam))}</div></div>
       <div class="card"><div class="li ${hot ? "li-hot" : ""}" style="margin-top:0"><span class="ink2">${esc(x.li_name)}</span> <b>${li.toFixed(2)}</b> <span class="muted">${esc(x.li_words[liLabel(li)])}</span></div>
         <div class="muted small" style="margin-top:8px">${esc(x.li_desc)}</div><div class="small" style="margin-top:8px">${esc(x.re_now(re, ps))}</div>
         ${over ? `<p>${esc(x.game_over(CS.sched))}</p>` : ""}</div>
