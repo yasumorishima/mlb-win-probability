@@ -254,6 +254,9 @@ Every value above except the half-life was better / worse in all four seasons as
   equals PENX_RECAL sizing (0.152653). LGB − logistic −0.000060 (95% −0.000191 to +0.000065), by season −0.000145 /
   −0.000028 / −0.000231 / **+0.000163 (2025)**; band bias +0.68 → −0.19 pt → null at this size, not taken further
   (`published/size_recal_lgb_penx.json`).
+- rest days on top of PENX (`size_pen_x6.py --tired3`: also unavailable after pitching on 2 of the previous 3 days;
+  gate: no option = frozen x5 on 2022 40 games, diff 0): +0.000266 (95% +0.000187 to +0.000346), worse in every
+  season (+0.000072 / +0.000342 / +0.000217 / +0.000431) → not taken (`published/size_vs_penx_r3.json`).
 
 ## Next
 1. Compare with the team layer on the same rows (the team layer was
