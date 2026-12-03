@@ -1,7 +1,11 @@
 # Pre-registration: PENX_RECAL (inactive relievers removed, 7 days) on 2026
 
-Status: DRAFT (not frozen). The freeze commit changes this line to "Status: FROZEN" and fills the md5 list;
-nothing below changes after that, except in a dated AMENDMENTS section written before the score step is run.
+Status: FROZEN (2026-12-03, cloud). Nothing below changes after the commit that set this line, except in a
+dated AMENDMENTS section written before the score step is run. Independent review before the freeze (Opus
+subagent, read-only, no 2026 outcome read): no blocking point; it re-ran `penx_2026_rows()` and reproduced
+the committed predictions, checked the bootstrap sign and arm columns, found no leak in the cut (dates
+strictly before the game) and verified all 38 md5s. Its non-blocking points were applied (the 7-day gate,
+the pooled-bullpen and doubleheader sentences, the full run commands, the band-slice note).
 
 ## Why
 PENT_RECAL (60-day usage, five lead states, KAPPA 0.25, TAU 1; `PREREG_PENT.md`, `RESULTS_PENT_2026.md`) is
@@ -38,7 +42,9 @@ Rule (`size_pen_x5.py --inactive-days 7`): a reliever is unavailable for a game 
 appearance for that team (same season, any inning) in the 7 days before the game date. Everything else is
 PENT: availability also excludes pitchers already used in the game and those who pitched on both previous
 days; the mixture is shrunk to the pooled bullpen with weight KAPPA / (KAPPA + usage PAs of the available
-relievers), so when the cut leaves few relievers the pool takes more weight.
+relievers), so when the cut leaves few relievers the pool takes more weight. The pooled bullpen itself is
+not cut. An earlier game on the same date (first game of a doubleheader) does not count, as in the usage
+and rest rules.
 
 ## Not blind (disclosure)
 2026 has been read for this repository's earlier tests: the engine, the team layer, the steal study,
@@ -72,11 +78,13 @@ and the sizing difference is about −0.00019 (optimistic), so H1 can be support
 carries over; NOT SUPPORTED is possible even if it is real.
 Reported, not tested: log loss and the 0.3-0.5 band gap of PENX_RECAL, PENT_RECAL, TEAM, PENX; Brier and
 the PENX_RECAL − PENT_RECAL difference by inning group (1-6, 7-9, 10+) and by PENT_RECAL probability band
-(0-0.1, 0.1-0.3, 0.3-0.5, 0.5-0.7, 0.7-0.9, 0.9-1), every slice whether it moved or not.
+(0-0.1, 0.1-0.3, 0.3-0.5, 0.5-0.7, 0.7-0.9, 0.9-1; bands are defined on one arm's prediction, so they are
+descriptive only), every slice whether it moved or not.
 
 ## Run
-`test_penx_2026.py predict --out research/player_layer/published` (no outcome read), then
-`score --out research/player_layer/published` once. The score step requires Status: FROZEN and checks
+`test_penx_2026.py predict --states S --hf HF --out research/player_layer/published` (no outcome read), then
+`score --states S --hf HF --out research/player_layer/published` once (S = the Release `states-v1` tables,
+HF = the md5-checked `park_factors.parquet`). The score step requires Status: FROZEN and checks
 every md5 below and the input data md5s (via `test_pen_2026.check_inputs`).
 Outputs `published/penx_2026.parquet`, `published/results_penx_2026.json`, `RESULTS_PENX_2026.md`.
 
@@ -94,8 +102,9 @@ Outputs `published/penx_2026.parquet`, `published/results_penx_2026.json`, `RESU
   `size_pen_x4.py` without `--half-life`).
 - 2026 path: `size_pen_x5.py --season 2026 ... --tau 1 --games 40` (no cut) vs the frozen PENT parts: 3,092
   rows, max difference 0.
-- `active_table` (the cut) vs an independent count from the raw relief rows, 300 random team-days of 2023
-  (10-day rule): 0 mismatches.
+- `active_table` (the cut) vs an independent count from the raw relief rows, 300 random team-days of 2023:
+  10-day rule 0 mismatches; 7-day rule 0 mismatches (the same table against a 6-day count: 70 of 300, so
+  the check can fail).
 - `dry` on 2025: PENX_RECAL 0.151894, PENT_RECAL 0.152040, −0.000147 (95% −0.000225 to −0.000062).
 - `predict` written to `published/penx_2026.parquet` (no outcome read).
 
