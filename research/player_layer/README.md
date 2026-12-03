@@ -248,6 +248,15 @@ All recalibrated out of fold and compared with the layer before them (`size_vs_b
   (`published/size_vs_pent_x*.json`) → X 7 = PENX_RECAL (`PREREG_PENX.md`, supported on 2026: −0.000178,
   95% −0.000246 to −0.000110, `RESULTS_PENX_2026.md`).
 Every value above except the half-life was better / worse in all four seasons as stated.
+- LightGBM recalibration on top of PENX (`size_recal_lgb.py`, sizing, 2026 not read): boosting on the 5-term logistic's
+  logit (init score), features L, r, inning, outs, half, home lead, runners; monotone in L; Optuna TPE 30 trials per
+  outer fold (seed 20261203), nested leave-one-season-out inside the three training seasons. Gate: the logistic arm
+  equals PENX_RECAL sizing (0.152653). LGB − logistic −0.000060 (95% −0.000191 to +0.000065), by season −0.000145 /
+  −0.000028 / −0.000231 / **+0.000163 (2025)**; band bias +0.68 → −0.19 pt → null at this size, not taken further
+  (`published/size_recal_lgb_penx.json`).
+- rest days on top of PENX (`size_pen_x6.py --tired3`: also unavailable after pitching on 2 of the previous 3 days;
+  gate: no option = frozen x5 on 2022 40 games, diff 0): +0.000266 (95% +0.000187 to +0.000346), worse in every
+  season (+0.000072 / +0.000342 / +0.000217 / +0.000431) → not taken (`published/size_vs_penx_r3.json`).
 
 ## Next
 1. Compare with the team layer on the same rows (the team layer was
