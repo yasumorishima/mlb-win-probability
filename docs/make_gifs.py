@@ -372,7 +372,31 @@ def pent() -> None:
     save("pent", draw)
 
 
+def penx() -> None:
+    r = J("research/player_layer/published/results_penx_2026.json")
+    a, t, s = r["arms"], r["tests"], r["supported"]
+    rows_b = [("チーム補正層", a["TEAM"]["brier"] * 1000, AQUA, False),
+              ("点差ごとの使い分けの層", a["PENT_RECAL"]["brier"] * 1000, YELLOW, False),
+              ("直近7日に投げていない救援を外した層（新）", a["PENX_RECAL"]["brier"] * 1000, BLUE, True)]
+    v = lambda k: "支持" if s[k] else "支持されず"  # noqa: E731
+    k1 = "H1_PENX_RECAL_minus_PENT_RECAL"
+    rows_i = [("仮説1  新 - 前", t[k1]["mean"], t[k1]["ci95"], v(k1))]
+
+    def draw(g, h):
+        fig = new_fig("直近7日に投げていない救援を外すと、2026年の勝率予測がさらに良くなった",
+                      f"事前登録して1回だけ採点（{r['n_rows']:,}打席・{r['n_games']:,}試合）。左：Brier×1000（小さいほど良い）、右：差×1000と95%区間")
+        ax = fig.add_axes([0.36, 0.15, 0.22, 0.62])
+        bars(ax, rows_b, g, "{:.3f}", 157.2, 154.1)
+        ax.set_xlabel("Brier × 1000（154.1 から表示）", color=INK2, fontsize=9.5)
+        bx = fig.add_axes([0.65, 0.15, 0.33, 0.62])
+        intervals(bx, rows_i, h, 1000, "", (-0.4, 0.05))
+        bx.set_xlabel("Brier の差 × 1000（負＝新しい層のほうが当たる）", color=INK2, fontsize=9.5)
+        return to_image(fig)
+
+    save("penx", draw)
+
+
 if __name__ == "__main__":
     IMG.mkdir(parents=True, exist_ok=True)
-    for fn in (engine_2026, team_layer, player_layer, blend, steal_claude, pen_recal, penw, penr, pent):
+    for fn in (engine_2026, team_layer, player_layer, blend, steal_claude, pen_recal, penw, penr, pent, penx):
         fn()

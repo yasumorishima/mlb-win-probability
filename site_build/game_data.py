@@ -13,8 +13,8 @@ Keys (short on purpose, the site loads one file per game):
   tl     per plate appearance: inning, half, outs, runners, batter, desc,
          event, hs/as (score after), ab (atBatIndex), dec (the bench's calls)
   wp     home WP before each plate appearance + the end of the game
-         (PENT_RECAL where it exists, else the team layer) = the look-back series
-  pen    1 when wp[k] came from PENT_RECAL (the card shows its note), else 0
+         (PENX_RECAL where it exists, else the team layer) = the look-back series
+  pen    1 when wp[k] came from PENX_RECAL (the card shows its note), else 0
   li     leverage index before each plate appearance
   m      per plate appearance: bench options, matchups, late-inning plan, or None
   rev    the game summary rows (bench_replay.game_review)
@@ -90,7 +90,7 @@ def _usage(up: dict | None, player) -> dict | None:
 
 
 def series(feed: dict, tl: list[dict]) -> tuple[list[dict], dict]:
-    """The look-back series (bench_review._series): PENT_RECAL where available."""
+    """The look-back series (bench_review._series): PENX_RECAL where available."""
     s = bench_viz.wp_series(feed)
     pk = feed.get("gamePk") or feed.get("gameData", {}).get("game", {}).get("pk")
     pw = pen_wp.game(pk, tl[0].get("game_date")) if tl and tl[0].get("game_type") == "R" else {}
