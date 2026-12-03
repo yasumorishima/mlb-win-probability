@@ -32,6 +32,9 @@ WINDOW_DAYS, TAU, KAPPA = 30, 20.0, 30.0
 # PREREG_PENW / PREREG_PENR, both H1 supported): 60 days, 5 lead states, KAPPA 0.25. The defaults
 # above (30 days, 4 states, KAPPA 30) stay for the bench-call study's usage-pattern pick.
 BENCH_WINDOW_DAYS, BENCH_STATES, BENCH_KAPPA, BENCH_TAU = 60, 5, 0.25, 1.0   # TAU: PREREG_PENT (H1 supported)
+# PREREG_PENX (H1 supported): a reliever with no relief appearance for the team in the 7 days before the
+# game is unavailable (size_pen_x5.py --inactive-days 7). Bench mixture only; the usage-pattern pick keeps none.
+BENCH_INACTIVE_DAYS = 7
 
 
 def lead_state(lead: int) -> int:
@@ -92,6 +95,18 @@ def tired(team: int, day: Date, season: int | None = None) -> set:
         return set()
     rel = got[1]
     return rel.get((int(team), day - timedelta(days=1)), set()) & rel.get((int(team), day - timedelta(days=2)), set())
+
+
+def active(team: int, day: Date, days: int = BENCH_INACTIVE_DAYS, season: int | None = None) -> set:
+    """Relievers with a relief appearance for the team in [day - days, day), same season
+    (size_pen_x5.active_table)."""
+    got = _load(season or day.year)
+    if got is None:
+        return set()
+    rel, out = got[1], set()
+    for k in range(1, days + 1):
+        out |= rel.get((int(team), day - timedelta(days=k)), set())
+    return out
 
 
 def weights(u: dict, avail, variant: str = "B", states: int | None = None, tau: float = TAU) -> tuple[dict, float]:

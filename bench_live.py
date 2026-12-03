@@ -145,7 +145,7 @@ def moment_from_feed(feed: dict) -> tuple[B.Moment, B.Data, dict] | None:
 
 def pen_usage_for(gd: dict, team, bullpen) -> dict | None:
     """Available relievers' late-inning usage over the 60 days before the
-    game (pen_usage.py); None when there is no usage table for the season
+    game (pen_usage.py; not tired, and with a relief appearance in the 7 days before it); None when there is no usage table for the season
     (e.g. a live game after the last published season): pooled bullpen."""
     day = str(gd.get("datetime", {}).get("officialDate") or "")
     if not day or team is None or gd.get("game", {}).get("type", "R") != "R":
@@ -154,8 +154,9 @@ def pen_usage_for(gd: dict, team, bullpen) -> dict | None:
     if not PU.available(d.year):
         return None
     u, tired = PU.usage(int(team), d, window=PU.BENCH_WINDOW_DAYS, states=PU.BENCH_STATES), PU.tired(int(team), d)
+    act = PU.active(int(team), d, PU.BENCH_INACTIVE_DAYS)
     roster = {int(i) for i in bullpen or []}
-    return {p: v for p, v in u.items() if p not in tired and (not roster or p in roster)}
+    return {p: v for p, v in u.items() if p not in tired and p in act and (not roster or p in roster)}
 
 
 def assemble(feed: dict, st: dict, s: dict, *, half, lineup, slot, batter, fld_lineup, fld_next, pitcher, bat_pitcher,
