@@ -37,7 +37,7 @@ sys.path.insert(0, str(HERE))
 from size_stack import design, fit  # noqa: E402
 from test_pen_2026 import N_2026, TERMS, check_inputs, run_tests, sizing_rows, with_r  # noqa: E402
 
-X_DAYS = None      # set from the sizing before the freeze
+X_DAYS = 7         # chosen on 2022-2025 sizing (PREREG_PENX.md)
 COEF = HERE / "published/penx_recal_coef.json"
 PEN_FILE = HERE / "published/pent_2026.parquet"           # frozen PENT_RECAL 2026 predictions (PREREG_PENT)
 TEAM_FILE = ROOT / "research/wp_layer/published/pred_2026.parquet"
