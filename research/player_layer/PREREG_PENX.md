@@ -100,7 +100,44 @@ Outputs `published/penx_2026.parquet`, `published/results_penx_2026.json`, `RESU
 - `predict` written to `published/penx_2026.parquet` (no outcome read).
 
 ## Frozen files (md5)
-(filled at the freeze)
+def9a70d7b0a38022876e305f48e8bc6  research/player_layer/test_penx_2026.py
+9fd2fed7c9d9bc229ebad85c2549e22d  research/player_layer/size_pen_x5.py
+50eb38cde5dde5ebb0b494da1366d293  research/player_layer/size_pen_x4.py
+2a8a1c3e845a692d93b8517e2aaa3daf  research/player_layer/size_pen_x3.py
+9cdb52ed7313905279ffaa2cec4e48be  research/player_layer/size_pen_x2.py
+0d61f77c584cc7ef414c9c198aa9e7ec  research/player_layer/test_pen_2026.py
+a71518eba9ad596861857508619bc270  research/player_layer/size_stack.py
+43ddb22adead3c254fb8d488267bd374  research/player_layer/starter_pc.py
+6883dd4c9f13b64f0073e06923595312  research/player_layer/game.py
+49a5462584d4a3b546f14dd01d996c47  research/player_layer/game_pen.py
+24cd633fdb951a6a5a195cf7f17ec149  research/player_layer/layer.py
+6ec9535345c1098f069babaf15160269  research/player_layer/pa_rates.py
+033bb61b84531f594545611cc45d24a9  research/player_layer/size_context.py
+d9a6d77695ed33e4f0bf41ec9d945ccf  research/player_layer/size_game.py
+1a5097807220a8b0186ebe85252694ca  research/player_layer/size_game2.py
+99446952547af94e88220d61a0acf272  research/player_layer/size_hand.py
+14e0b9a891fb36a6b7e6ed61f194ea84  research/player_layer/rates_v2.py
+4681783920315619f4a4b58abffe712d  research/player_layer/size_pa.py
+ca649a877f4e83d894970372fd2c596a  research/player_layer/size_runs.py
+5c3c820b39d36e36191ef3b68c15f4f3  research/player_layer/size_vs_base.py
+b979748de5cd4e160981485454a08dd7  research/wp_layer/layer_features.py
+12972ac8bb23a2dc8c152c07cbfd7a56  wp_engine.py
+d9cf64498a5f6a0a331feac4e3bb9a2f  research/player_layer/published/penx_recal_coef.json
+72813cf8a5ee766b9ffd5baf2d03e817  research/player_layer/published/pent_recal_coef.json
+e2a5f8e4fd93d6d5c2391cec75212ad5  research/player_layer/published/size_vs_pent_h15.json
+80e550442f5896b145b2c58592f1f627  research/player_layer/published/size_vs_pent_x10.json
+712f62ecb00a354889ff271f22dbf3f0  research/player_layer/published/size_vs_pent_x14.json
+8030776ecd5521577d9eabb07afd59a6  research/player_layer/published/size_vs_pent_x3.json
+c07b15eb762da027b3cccbb1d08ed0ba  research/player_layer/published/size_vs_pent_x5.json
+0761b0b84633c21f5389b9d13ec13bdd  research/player_layer/published/size_vs_pent_x7.json
+c902a0fab71a06ccb04c05da8c207401  research/player_layer/published/penB_w60_l5_k0_t1p0_x7_2026_part0.parquet
+b5197ca1c55ca27f33c47a5310abdce2  research/player_layer/published/penB_w60_l5_k0_t1p0_x7_2026_part1.parquet
+f81dcf8f321daa7b048155e7f7828f80  research/player_layer/published/penB_w60_l5_k0_t1p0_x7_2026_part2.parquet
+ae3e33d34d9954afba83c4d7a6ad003f  research/player_layer/published/penB_w60_l5_k0_t1p0_x7_2026_part3.parquet
+454f6ef1ffa0f070d7e8e78c162bc61c  research/player_layer/published/penx_2026.parquet
+287357f54789b20f2d2e6f4a5e1ebb69  research/player_layer/published/pent_2026.parquet
+a0a8e62e18122c0e0395c4a19aa9d448  research/player_layer/published/results_pent_2026.json
+c9e35870ab157190d2d81b1f26b23b87  research/wp_layer/published/pred_2026.parquet
 
 ## AMENDMENTS
 (none)
