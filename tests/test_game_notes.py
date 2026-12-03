@@ -78,3 +78,19 @@ def test_note_is_shown_in_the_look_back_view():
     r = subprocess.run([sys.executable, "-c", "ROOT = " + repr(str(ROOT)) + "\n" + CHILD], env=env, cwd=ROOT,
                        capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
+
+
+def test_repeated_team_name_is_rewritten_and_still_passes_the_checker():
+    import merge_notes as M
+    import check_notes as C
+    o = _obj()
+    pad = "A Batter の一打で勝率は 48% から 86% に上がりました。終盤は R Reliever が登板し、そのまま逃げ切りました。"
+    bad = f"Away Team が Away Team 2 - 5 Home Team で敗れました。{pad}"
+    good = M.fix_dup(bad, o["final"])
+    assert good.startswith("Away Team が Home Team に 2 対 5 で敗れました。"), good
+    assert not M.has_dup(good, o) and M.has_dup(bad, o)
+    assert C.verdict(o, {"stop_reason": "end_turn", "text": good}) == "ok"
+    no = M.fix_dup(bad.replace("で敗れ", "の試合で敗れ"), o["final"])
+    assert no.startswith("Away Team が Home Team との 2 対 5 の試合"), no
+    clean = f"Home Team が 5-2 で勝ちました。{pad}"
+    assert M.fix_dup(clean, o["final"]) == clean
