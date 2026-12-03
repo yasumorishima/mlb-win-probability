@@ -133,9 +133,27 @@ def test_bench_mixture_follows_the_penr_rules_and_defaults_stay():
             exp.setdefault(p, np.zeros((3, 5)))[ii, ls] += n
     gd = {"datetime": {"officialDate": d0}, "game": {"type": "R"}}
     got = BL.pen_usage_for(gd, t, None)
-    tired = PU.tired(t, day)
-    assert set(got) == {p for p in exp if p not in tired}
+    tired, act = PU.tired(t, day), PU.active(t, day)
+    assert set(got) == {p for p in exp if p not in tired and p in act}
+    assert {p for p in exp if p not in tired} - act            # the cut removes someone on this day
     assert all(np.array_equal(got[p], exp[p]) for p in got)
+
+
+def test_inactive_cut_is_seven_days_before_the_game():
+    # PREREG_PENX (H1 supported): no relief appearance for the team in [day - 7, day) -> unavailable
+    assert PU.BENCH_INACTIVE_DAYS == 7
+    apps = {}
+    for t, d, p in RAW["relief"]:
+        apps.setdefault((t, p), []).append(date.fromisoformat(d))
+    # an isolated appearance: none in the 8 days before it and none in the 8 days after it
+    iso = [(t, p, d) for (t, p), ds in sorted(apps.items()) for d in ds
+           if not any(timedelta(0) < abs(x - d) <= timedelta(days=8) for x in ds)]
+    assert len(iso) >= 20
+    for t, p, d in iso[:20]:
+        assert p not in PU.active(t, d)                             # the game day itself does not count
+        assert p in PU.active(t, d + timedelta(days=1))
+        assert p in PU.active(t, d + timedelta(days=7))             # 7 days later: still available
+        assert p not in PU.active(t, d + timedelta(days=8))         # 8 days later: cut
 
 
 def test_five_state_rows_collapse_to_the_four_state_rows():
