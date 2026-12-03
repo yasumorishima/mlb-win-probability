@@ -239,7 +239,11 @@ All recalibrated out of fold and compared with the layer before them (`size_vs_b
   (`PREREG_PENT.md`, supported on 2026);
 - usage window 90 days on top of PENT +0.000064 (95% +0.000046 to +0.000083), worse in every season
   (`published/size_vs_pent_w90.json`) → 60 days stays.
-Every value above was better / worse in all four seasons as stated.
+- recency of reliever usage, half-life 15 days on top of PENT (`size_pen_x4.py --half-life 15`, chosen as the
+  best arm of the proxy `proxy_recency.py`; gate: no option = `size_pen_x3.py`, diff 0): −0.000011 (95% −0.000038
+  to +0.000016), by season −0.000025 / −0.000034 / −0.000027 / +0.000043 (2025 worse) → null at this size, PENT
+  stays (`published/size_vs_pent_h15.json`; the PENT baseline reproduced 0.152844, as in `size_vs_penr_t1.json`).
+Every value above except the half-life was better / worse in all four seasons as stated.
 
 ## Next
 1. Compare with the team layer on the same rows (the team layer was
