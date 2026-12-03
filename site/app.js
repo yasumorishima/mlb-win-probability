@@ -10,6 +10,23 @@ const C = { surface: "#141428", ink: "#f0efec", ink2: "#c3c2b7", muted: "#898781
 const OUTCOME_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300"];
 const OUTCOME_JA = ["三振", "四死球", "単打", "長打", "本塁打", "凡打"];
 const OUTCOME_EN = ["K", "BB/HBP", "1B", "2B/3B", "HR", "Out"];
+const EVENT_JA = { "Strikeout": "三振", "Strikeout Double Play": "三振併殺", "Walk": "四球", "Intent Walk": "敬遠四球", "Hit By Pitch": "死球",
+  "Single": "単打", "Double": "二塁打", "Triple": "三塁打", "Home Run": "本塁打", "Groundout": "ゴロアウト", "Flyout": "フライアウト",
+  "Lineout": "ライナーアウト", "Pop Out": "ポップフライ", "Forceout": "封殺", "Grounded Into DP": "併殺打", "Double Play": "併殺",
+  "Triple Play": "三重殺", "Fielders Choice": "野選", "Fielders Choice Out": "野選（アウト）", "Field Error": "失策", "Sac Bunt": "犠打",
+  "Sac Fly": "犠飛", "Sac Fly Double Play": "犠飛併殺", "Sac Bunt Double Play": "犠打併殺", "Bunt Groundout": "バントゴロ",
+  "Bunt Pop Out": "バント飛球", "Bunt Lineout": "バントライナー", "Catcher Interference": "打撃妨害", "Batter Interference": "守備妨害" };
+function evName(e) {
+  if (!e) return "";
+  if (!JA()) return e;
+  if (EVENT_JA[e]) return EVENT_JA[e];
+  if (e.includes("Caught Stealing")) return "盗塁死";
+  if (e.includes("Pickoff")) return "牽制死";
+  if (e.includes("Stolen Base")) return "盗塁";
+  if (e.includes("Wild Pitch")) return "暴投";
+  if (e.includes("Passed Ball")) return "捕逸";
+  return e;
+}
 const DEC_JA = { pinch: "代打・代走", pitch_change: "継投", steal: "盗塁", bunt: "バント", intentional_walk: "敬遠" };
 
 const TXT = {
@@ -32,6 +49,9 @@ const TXT = {
     matchup: p => `対戦（投手 ${p}）`, now: "今 ", nextn: n => `次${n} `,
     off: "攻撃側", def: "守備側", cannot: "この局面は再現できませんでした（打順が読み取れません）。",
     opt_key: "青＝攻撃側に有利　赤＝守備側に有利（勝率の増減、ポイント）",
+    opt_key_side: s => `何もしない場合と比べた${s}の勝率の増減（ポイント）<br>青＝得　赤＝損`,
+    post_note: "この試合は事前検証の対象外（ポストシーズンなど）のため、大きな数字はチーム補正の勝率です。「選手込み」は出場選手と継投を織り込んだ勝率で、下のベンチの選択肢と同じ計算です。",
+    off_s: "攻撃側", def_s: "守備側", delta_side: s => `差（${s}から見たポイント）`, step: (a, b) => `${a} / ${b}`,
     plan: f => `終盤の継投の見込み（守備側 ${f}：直近 60 日の起用と今の点差から。今の投手を除く）`, others: "その他 ", inn: i => `${i}回`,
     tables: "表で見る", opt: "選択肢", runs: "この回の得点期待値", score1: "1点以上", owp: "攻撃側の勝率", delta: "差（ポイント）",
     batter: "打者", on_base: "出塁", k: "三振", xbh: "長打", hr: "本塁打",
@@ -87,6 +107,9 @@ const TXT = {
     matchup: p => `Matchups (pitcher ${p})`, now: "now ", nextn: n => `+${n} `,
     off: "Offense", def: "Defense", cannot: "This moment could not be rebuilt (lineups unreadable).",
     opt_key: "blue = helps the batting team, red = helps the fielding team (WP points)",
+    opt_key_side: s => `change in the ${s}'s WP vs doing nothing (points)<br>blue = gain, red = loss`,
+    post_note: "This game is outside the pre-registered checks (e.g. postseason): the big number is the team-adjusted WP. 'with players' includes the actual players and bullpen, the same calculation as the bench options below.",
+    off_s: "batting team", def_s: "fielding team", delta_side: s => `diff. (${s}'s view, pts)`, step: (a, b) => `${a} / ${b}`,
     plan: f => `Expected late-inning arms for ${f} (usage over the last 60 days at the current score; current pitcher excluded)`, others: "others ", inn: i => `${i}th`,
     tables: "Show as tables", opt: "Option", runs: "Runs this half", score1: "P(score)", owp: "Offense WP", delta: "Change (pt)",
     batter: "Batter", on_base: "On base", k: "K", xbh: "XBH", hr: "HR",
@@ -323,11 +346,12 @@ async function drawGame(box) {
   setHash();
 }
 
-function jump(k, toMoment = true) {
+function jump(k, toMoment = true, scrollTop = true) {
   S.k = k;
   if (toMoment) S.gview = 0;
-  drawGame(document.getElementById("gamebox"));
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  const y = window.scrollY;
+  drawGame(document.getElementById("gamebox")).then(() => { if (!scrollTop) window.scrollTo({ top: y }); });
+  if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function drawMoment(body) {
@@ -354,6 +378,12 @@ function drawMoment(body) {
   sl.oninput = () => { nav.lastElementChild.innerHTML = `<b>${esc(x.moment)}:</b> ${esc(momentLabel(g.tl[+sl.value]))}`; };
   sl.onchange = () => jump(+sl.value, true);
 
+  const sticky = el(`<div class="stickynav"><button class="b" id="sprev" ${k ? "" : "disabled"}>${esc(x.prev)}</button>
+    <span class="small ink2">${esc(innLabel(t))} ${esc(x.step(k + 1, n))}</span>
+    <button class="b" id="snext" ${k < n - 1 ? "" : "disabled"}>${esc(x.next)}</button></div>`);
+  body.append(sticky);
+  sticky.querySelector("#sprev").onclick = () => k > 0 && jump(k - 1, true, false);
+  sticky.querySelector("#snext").onclick = () => k < n - 1 && jump(k + 1, true, false);
   const prev = k ? g.tl[k - 1] : null;
   const hs = prev ? prev.hs : 0, as = prev ? prev.as : 0;
   const batHome = t.h === "b", batTeam = batHome ? m.hteam : m.ateam, fldTeam = batHome ? m.ateam : m.hteam;
@@ -367,7 +397,7 @@ function drawMoment(body) {
     swing = x.swing(batTeam, aw, bw, 100 * (bw - aw));
   }
   body.append(el(`<div class="actual"><div><b>${esc(x.actual)}</b></div>${lines ? `<ul>${lines}</ul>` : ""}
-    <div>${esc(x.result)}: ${esc(t.x)}</div><div class="ink2">${esc(swing)}</div></div>`));
+    <div>${esc(x.result)}: ${t.e ? `<b>${esc(evName(t.e))}</b>　` : ""}<span class="${JA() ? "ink2 small" : ""}">${esc(t.x)}</span></div><div class="ink2">${esc(swing)}</div></div>`));
   if (!mm) body.append(el(`<p class="muted small">${esc(x.cannot)}</p>`));
   // cards
   const home = g.wp[k], batWp = batHome ? home : 1 - home;
@@ -379,7 +409,7 @@ function drawMoment(body) {
       <div class="ink2" style="font-size:1.2rem">${t.i}${t.h === "t" ? x.top : x.bot}</div>${diamond(t.r, Math.min(t.o, 3))}</div>
     <div class="card"><div class="ink2">${esc(x.wp(batTeam))}</div>
       <div class="wpbig">${pc(batWp)}</div>
-      ${playerWp != null ? `<div class="ink2">${esc(x.player)} <b style="color:${C.ink}">${pc(playerWp)}</b></div>` : ""}
+      ${playerWp != null ? `<div class="ink2">${esc(x.player)} <b style="color:${C.ink}">${pc(playerWp)}</b></div><div class="muted small">${esc(x.post_note)}</div>` : ""}
       ${g.pen[k] ? `<div class="muted small">${esc(x.pen_note)}</div>` : ""}
       <div class="li ${hot ? "li-hot" : ""}"><span class="ink2">${esc(x.li)}</span> <b>${li.toFixed(1)}</b> <span class="muted">${esc(x.li_words[liLabel(li)])}</span></div></div>
     <div class="card" id="mu"></div></div>`);
@@ -399,17 +429,17 @@ function drawMoment(body) {
     for (const o of opts.off) if (o.k === "steal") body.append(el(stealBadge(o)));
     const two = el(`<div class="grid2"><div class="chart card" style="padding:4px"></div><div class="chart card" style="padding:4px"></div></div>`);
     body.append(two);
-    figOptions(two.children[0], opts.off, `${x.off}（${opts.bat}）`);
-    figOptions(two.children[1], opts.def, `${x.def}（${opts.pit}）`);
+    figOptions(two.children[0], opts.off, `${x.off}（${opts.bat}）`, 1, x.off_s);
+    figOptions(two.children[1], opts.def, `${x.def}（${opts.pit}）`, -1, x.def_s);
     if (opts.plan) {
       body.append(el(`<div class="card plan" style="margin-top:8px;font-size:14px"><div class="ink2 small" style="margin-bottom:4px">${esc(x.plan(fldTeam))}</div>
         ${opts.plan.map(p => `<div><span class="inn">${esc(x.inn(p.i))}</span>${p.rows.map(([nm, v]) => `${esc(nm)} <b>${pc(v)}</b>`).concat([x.others + pc(p.other)]).join(" · ")}</div>`).join("")}</div>`));
     }
-    const rows = list => `<table class="t"><tr><th>${esc(x.opt)}</th><th>${esc(x.runs)}</th><th>${esc(x.score1)}</th><th>${esc(x.owp)}</th><th>${esc(x.delta)}</th></tr>`
-      + list.map(o => `<tr><td>${esc(JA() ? o.lj : o.le)}</td><td>${o.rm == null ? "" : o.rm.toFixed(2)}</td><td>${o.ps == null ? "" : pc(o.ps)}</td><td>${(100 * o.w).toFixed(1)}%</td><td>${sg(100 * o.d, 1)}</td></tr>`).join("") + "</table>";
+    const rows = (list, sign, side) => `<table class="t"><tr><th>${esc(x.opt)}</th><th>${esc(x.runs)}</th><th>${esc(x.score1)}</th><th>${esc(x.owp)}</th><th>${esc(x.delta_side(side))}</th></tr>`
+      + list.map(o => `<tr><td>${esc(JA() ? o.lj : o.le)}</td><td>${o.rm == null ? "" : o.rm.toFixed(2)}</td><td>${o.ps == null ? "" : pc(o.ps)}</td><td>${(100 * o.w).toFixed(1)}%</td><td>${sg(sign * 100 * o.d, 1)}</td></tr>`).join("") + "</table>";
     const mut = mu ? `<table class="t"><tr><th>${esc(x.batter)}</th><th>${esc(x.on_base)}</th><th>${esc(x.k)}</th><th>${esc(x.xbh)}</th><th>${esc(x.hr)}</th></tr>`
       + mu.rows.map(r => `<tr><td>${esc((r.o === 0 ? x.now : x.nextn(r.o)) + r.n)}</td><td>${pc(r.p_on_base)}</td><td>${pc(r.p_k)}</td><td>${pc(r.p_xbh)}</td><td>${(100 * r.p_hr).toFixed(1)}%</td></tr>`).join("") + "</table>" : "";
-    body.append(el(`<details><summary>${esc(x.tables)}</summary><div class="tablewrap">${mut}${rows(opts.off)}${rows(opts.def)}</div></details>`));
+    body.append(el(`<details><summary>${esc(x.tables)}</summary><div class="tablewrap">${mut}${rows(opts.off, 1, x.off_s)}${rows(opts.def, -1, x.def_s)}</div></details>`));
     body.append(el(`<p class="muted small">${esc(x.records(opts.rec) + " " + x.limits + (t.dec.some(d => d.t === "pitch_change") ? " " + x.usage_note : ""))}</p>`));
   }
 }
@@ -430,7 +460,7 @@ function figWP(div, g, mark) {
   const hover = g.wp.map((w, i) => {
     if (!i) return `${m.hteam}: ${Math.round(100 * w)}%`;
     const t = g.tl[i - 1];
-    return `${lab(t)} ${esc(t.e || "")}<br>${esc((t.x || "").slice(0, 90))}<br>${esc(m.hteam)}: ${Math.round(100 * w)}% (${sg(Math.round(100 * (w - g.wp[i - 1])), 0)})`;
+    return `${lab(t)} ${esc(evName(t.e))}<br>${esc((t.x || "").slice(0, 90))}<br>${esc(m.hteam)}: ${Math.round(100 * w)}% (${sg(Math.round(100 * (w - g.wp[i - 1])), 0)})`;
   });
   const sw = [];
   const gap = Math.max(4, Math.floor(g.wp.length / 12));
@@ -469,19 +499,20 @@ function figWP(div, g, mark) {
   });
 }
 
-function figOptions(div, rows, title) {
+function figOptions(div, rows, title, sign = 1, side = "") {
+  // r.d is the change in the batting team's WP; sign -1 shows it from the fielding team's side (positive = good for them)
   const x = X();
-  rows = rows.filter(r => r.k !== "none");
-  const labels = rows.map(shortOpt).reverse(), vals = rows.map(r => 100 * r.d).reverse();
-  const span = Math.max(...vals.map(Math.abs), 0.5) * 1.35;
+  rows = rows.filter(r => r.k !== "none").sort((a, b) => sign * (a.d - b.d));   // best for this side at the bottom = top of the chart
+  const labels = rows.map(shortOpt), vals = rows.map(r => sign * 100 * r.d);
+  const span = Math.max(...vals.map(Math.abs), 0.5) * 1.6;
   const lay = Object.assign(baseLayout(Math.max(140, 34 * rows.length + 80)), {
-    margin: { l: 48, r: 16, t: 56, b: 36 },
-    title: { text: `${esc(title)}<br><span style='font-size:11px;color:${C.ink2}'>${esc(x.opt_key)}</span>`, font: { color: C.ink, size: 14 }, x: 0, xanchor: "left" },
+    margin: { l: 48, r: 16, t: 70, b: 36 },
+    title: { text: `${esc(title)}<br><span style='font-size:11px;color:${C.ink2}'>${side ? x.opt_key_side(esc(side)) : esc(x.opt_key)}</span>`, font: { color: C.ink, size: 14 }, x: 0, xanchor: "left" },
     xaxis: { range: [-span, span], gridcolor: C.grid, zeroline: true, zerolinecolor: C.muted, zerolinewidth: 1, ticksuffix: " pt", fixedrange: true },
     yaxis: { automargin: true, tickfont: { color: C.ink, size: 12 }, fixedrange: true }, bargap: 0.35 });
   Plotly.newPlot(div, [{ type: "bar", x: vals, y: labels, orientation: "h", width: 0.6,
     marker: { color: vals.map(v => (v >= 0 ? C.home : C.away)), line: { color: C.surface, width: 2 } },
-    text: vals.map(v => (Math.abs(v) >= 0.95 ? sg(v, 1) : sg(v, 2))), textposition: "outside", textfont: { color: C.ink, size: 12 },
+    text: vals.map(v => (Math.abs(v) >= 0.95 ? sg(v, 1) : sg(v, 2))), textposition: "outside", cliponaxis: false, textfont: { color: C.ink, size: 12 },
     hovertemplate: "%{y}: %{x:+.2f} pt<extra></extra>" }], lay, PCONF);
 }
 

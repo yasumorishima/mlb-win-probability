@@ -63,3 +63,13 @@ details { margin: 10px 0; } summary { cursor: pointer; color: var(--ink2); }
 .checks label { display: inline-flex; gap: 6px; align-items: center; margin-right: 12px; color: var(--ink); font-size: .95rem; }
 .miss button { display: block; width: 100%; text-align: left; margin: 4px 0; }
 h2 { font-size: 1.25rem; margin: 18px 0 6px; } h3 { font-size: 1.05rem; margin: 14px 0 6px; }
+.stickynav { display: none; }
+@media (max-width: 860px) {
+  .stickynav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; gap: 10px; align-items: center;
+    justify-content: space-between; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: rgba(11,11,28,.95);
+    border-top: 1px solid var(--grid); }
+  .stickynav button { min-width: 84px; padding: 10px 14px; }
+  .stickynav button:disabled { opacity: .4; }
+  main { padding-bottom: 80px; }
+  header.top { position: static; }
+}
