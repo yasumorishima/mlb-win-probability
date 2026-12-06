@@ -1,5 +1,7 @@
 # Player layer — sizing on 2021-2025 (work in progress)
 
+File map by experiment (PREREG / scoring script / result / `published/` outputs): [`INDEX.md`](INDEX.md).
+
 Goal (owner, 2026-10-26): run expectancy and the chance of scoring depend
 on the opposing pitcher, the defense and the own lineup; the layer gives
 per-situation run distributions for the actual next batters, the base for
