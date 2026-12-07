@@ -5,6 +5,10 @@ name: Pages
 # The data is built only when site_build/DATA_VERSION names a release that is not
 # complete yet (release site-data-v<N> holds one tar per season part + the grid);
 # otherwise the last complete release is reused and only site/ is redeployed.
+# Two jobs for the upload and the deploy on purpose: deploy-pages looks the artifact up by
+# listing the run's artifacts, and in the same job as the upload that list can still be empty
+# (mlb-bat-tracking-dashboard run 47908349950, 2026-12-07: "Found 0 artifact(s)" 0.7 s after
+# the upload was finalised).
 
 on:
   push:
@@ -124,13 +128,10 @@ jobs:
           date -u +%FT%TZ > complete.txt
           gh release upload "$tag" build_report.json complete.txt --clobber --repo "$GITHUB_REPOSITORY"
 
-  deploy:
+  assemble:
     needs: [plan, complete]
     if: always() && needs.plan.result == 'success' && (needs.plan.outputs.need == 'false' || needs.complete.result == 'success')
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.dep.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -153,5 +154,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  deploy:
+    needs: assemble
+    if: always() && needs.assemble.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
       - id: dep
         uses: actions/deploy-pages@v4
