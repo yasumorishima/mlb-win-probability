@@ -102,3 +102,9 @@ MLB Stats API (Data © MLB Advanced Media, https://gdx.mlb.com/components/copyri
 ## Parked: 2027 (owner: not now — do not raise; see Session protocol 6)
 - **2027 regular season (from opening day, late March 2027):** score the team layer prospectively once enough games exist (rule to be pre-registered before the season starts), and look at the live app once with a regular-season game (team-layer line was confirmed only via AppTest for 2026-09-27 NYM@WSH, not on the live screen).
 - Prospective check of PEN_RECAL and of the frozen player-layer code; usage tables for live games.
+
+## 一時ファイルの置き方（2026-12-20）
+
+- 一時ファイル（確認用スクリプト・画面写真・ログ・PR の本文の下書き）はリポジトリに置かず、セッションの一時フォルダ（クラウドは scratchpad、ローカルは決めた作業用フォルダ）に置く。
+- 一時フォルダの直下にはファイルを置かない。`tasks/<作業名>/` を作り、その中だけに置く。何度も使う道具は `bin/`、終わった作業は `archive/` に移す。
+- 一時フォルダの `README.md` にこの決まりを書いておき、作業の前に読む。
