@@ -3,25 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MLB WP Engine</title>
-<meta name="description" content="MLB win probability: look back at every 2022-2026 game moment by moment (bench options, the manager's calls as the model saw them) and a win-probability calculator.">
+<title>MLB 勝利確率</title>
+<meta name="description" content="MLB の2022〜2026年の全試合を、勝率の動きで振り返るサイト。勝負を分けた場面、監督の采配、好きな場面の勝率計算。Win probability of every MLB game, 2022-2026.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141428'/%3E%3Cpath d='M4 18l6 4 5-11 5 6 8-10' fill='none' stroke='%233987e5' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.0/plotly.min.js" defer></script>
+<script src="text.js" defer></script>
+<script src="logic.js" defer></script>
+<script src="charts.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <div class="brand">⚾ <span id="title"></span></div>
-  <nav>
-    <a href="#review" id="nav-review"></a>
-    <a href="#calc" id="nav-calc"></a>
-  </nav>
-  <div class="lang">
-    <button data-lang="JA" type="button">日本語</button>
-    <button data-lang="EN" type="button">English</button>
-  </div>
-</header>
-<main id="app"><p class="muted">Loading…</p></main>
+<header class="top"><div class="in">
+  <div class="brand"><b id="title">MLB 勝利確率</b><span id="tag"></span></div>
+  <div class="lang"><button data-lang="JA" type="button">日本語</button><button data-lang="EN" type="button">English</button></div>
+  <nav><a href="#review" id="nav-review"></a><a href="#calc" id="nav-calc"></a></nav>
+</div></header>
+<main id="app"></main>
 <footer id="footer"></footer>
 </body>
 </html>

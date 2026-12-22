@@ -1,715 +1,394 @@
-/* MLB WP Engine — static site (GitHub Pages).
- * Every number is computed ahead of time by site_build/ (Python, the same
- * functions as the former Streamlit app; tests/test_site_data.py) and only
- * looked up here. Data: data/index/*.json, data/games/<season>/<pk>.json.gz,
- * data/calc/*.json.gz. */
+/* MLB win probability — static site (GitHub Pages).
+ * Every number is computed ahead of time by site_build/ (Python; tests/test_site_data.py) and only looked up here.
+ * Data: data/index/*.json, data/games/<season>/<pk>.json.gz, data/calc/*.json.gz.
+ * Address: #review/<pk>/<plate appearance>[/s] and #calc/<inning.half.outs.runners.diff.balls.strikes.length.extra>. */
 "use strict";
-
-const C = { surface: "#141428", ink: "#f0efec", ink2: "#c3c2b7", muted: "#898781", grid: "#2c2c3a",
-  home: "#3987e5", away: "#e66767", surface2: "#1f1f3a" };
-const OUTCOME_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300"];
-const OUTCOME_JA = ["三振", "四死球", "単打", "長打", "本塁打", "凡打"];
-const OUTCOME_EN = ["K", "BB/HBP", "1B", "2B/3B", "HR", "Out"];
-const EVENT_JA = { "Strikeout": "三振", "Strikeout Double Play": "三振併殺", "Walk": "四球", "Intent Walk": "敬遠四球", "Hit By Pitch": "死球",
-  "Single": "単打", "Double": "二塁打", "Triple": "三塁打", "Home Run": "本塁打", "Groundout": "ゴロアウト", "Flyout": "フライアウト",
-  "Lineout": "ライナーアウト", "Pop Out": "ポップフライ", "Forceout": "封殺", "Grounded Into DP": "併殺打", "Double Play": "併殺",
-  "Triple Play": "三重殺", "Fielders Choice": "野選", "Fielders Choice Out": "野選（アウト）", "Field Error": "失策", "Sac Bunt": "犠打",
-  "Sac Fly": "犠飛", "Sac Fly Double Play": "犠飛併殺", "Sac Bunt Double Play": "犠打併殺", "Bunt Groundout": "バントゴロ",
-  "Bunt Pop Out": "バント飛球", "Bunt Lineout": "バントライナー", "Catcher Interference": "打撃妨害", "Batter Interference": "守備妨害" };
+const { esc, sg } = WPCharts, L = WPLogic;
+let LANG = "JA";
+try { LANG = localStorage.getItem("wp_lang") === "EN" ? "EN" : "JA"; } catch (e) { /* storage blocked */ }
+const JA = () => LANG === "JA", X = () => TXT[LANG];
+const $ = s => document.querySelector(s);
+function el(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+const pc = (p, final) => `${L.pct(p, final)}%`;       // a game's win probability (never 0% or 100% before the end)
+const pr = p => `${Math.round(100 * p)}%`;            // any other probability
+const nick = n => /(White Sox|Red Sox|Blue Jays|\S+)$/.exec(n)[0];
+const tname = (id, name) => (JA() ? TEAM_JA[id] || name : nick(name));
+const pname = n => (JA() && PLAYER_JA[n]) || n || X().unknown;
+const NAMES = new RegExp(Object.keys(PLAYER_JA).join("|"), "g");
+const jn = s => (JA() ? String(s).replace(NAMES, n => PLAYER_JA[n]) : String(s));
+const decName = d => (JA() ? DEC_JA : DEC_EN)[d] || d;
 function evName(e) {
   if (!e) return "";
-  if (!JA()) return e;
+  if (!JA()) return EVENT_EN[e] || e;
   if (EVENT_JA[e]) return EVENT_JA[e];
-  if (e.includes("Caught Stealing")) return "盗塁死";
-  if (e.includes("Pickoff")) return "牽制死";
-  if (e.includes("Stolen Base")) return "盗塁";
-  if (e.includes("Wild Pitch")) return "暴投";
-  if (e.includes("Passed Ball")) return "捕逸";
+  for (const [k, v] of [["Caught Stealing", "盗塁死"], ["Pickoff", "牽制死"], ["Stolen Base", "盗塁"], ["Wild Pitch", "暴投"], ["Passed Ball", "捕逸"]]) if (e.includes(k)) return v;
   return e;
 }
-const DEC_JA = { pinch: "代打・代走", pitch_change: "継投", steal: "盗塁", bunt: "バント", intentional_walk: "敬遠" };
+const innText = (i, h) => (JA() ? `${i}回${h === "t" ? "表" : "裏"}` : `${h === "t" ? "top" : "bottom"} of the ${ord(i)}`);
+const innShort = (i, h) => (JA() ? `${i}回${h === "t" ? "表" : "裏"}` : `${h === "t" ? "Top" : "Bottom"} ${i}`);
+const ord = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+function baseText(r) {
+  const on = [0, 1, 2].filter(j => r[j]);
+  if (JA()) return !on.length ? "走者なし" : on.length === 3 ? "満塁" : on.map(j => "一二三"[j]).join("") + "塁";
+  return !on.length ? "bases empty" : on.length === 3 ? "bases loaded" : `runner${on.length > 1 ? "s" : ""} on ${on.map(j => ["1st", "2nd", "3rd"][j]).join(" and ")}`;
+}
+const outText = o => (JA() ? (o ? `${o}死` : "無死") : `${o} out`);
+const sitText = t => `${outText(t.o)}${JA() ? "" : ", "}${baseText(t.r)}`;
+function dateText(s, year) {
+  const d = new Date(`${s}T00:00:00Z`);
+  return JA() ? `${year ? `${d.getUTCFullYear()}年` : ""}${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${"日月火水木金土"[d.getUTCDay()]}）`
+    : d.toLocaleDateString("en-US", Object.assign({ timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }, year ? { year: "numeric" } : {}));
+}
 
-const TXT = {
-  JA: {
-    title: "MLB 勝利確率エンジン", nav_review: "📋 試合の振り返り", nav_calc: "⚾ 勝率計算",
-    footer: "MLB Stats API のデータ（© MLB Advanced Media, <a href='https://gdx.mlb.com/components/copyright.txt'>terms</a>）と Baseball Savant（Hugging Face yasumorishima/mlb-stats 経由）から計算。数字はすべて事前に計算したものです。コード MIT — <a href='https://github.com/yasumorishima/mlb-win-probability'>GitHub</a>",
-    find: "探し方", finds: ["📅 日付から", "⚾ チームから"], date: "日付", game: "試合", team: "チーム", season: "年",
-    none: "この日の試合はありません（データがある試合のみ）。", loading: "読み込み中…", failed: "読み込めませんでした。",
-    views: ["⚾ 局面", "📝 試合のまとめ"], moment: "局面",
-    prev: "◀ 前", next: "次 ▶", hot: "勝負所へ", decisions: "采配の場面", pick: "（選ぶ）",
-    keys: "山場（勝率が大きく動いた打席。押すとその局面へ）",
-    actual: "実際には", result: "結果", swing: (team, a, b, d) => `${team} の勝率 ${pc(a)} → ${pc(b)}（${sg(d, 0)}）`,
-    rated: (d, n, r) => `モデルの評価 ${sg(d, 1)} ポイント（候補 ${n} 人中 ${r} 位）`, rated1: d => `モデルの評価 ${sg(d, 1)} ポイント`,
-    not_rated: "（候補に含まれていません）", steal_call: c => `モデルの判定は「${c}」`,
-    go: "走れ", hold: "走るな", after_sub: "この打席で先にあった交代のあとの状況で評価",
-    usage: (p, r, n) => `普段の起用パターンなら ${p}（モデルの順位 ${r}/${n}）`, usage_same: (r, n) => `普段の起用パターンどおり（モデルの順位 ${r}/${n}）`,
-    top: "表", bot: "裏", wp: t => `${t} の勝率`, player: "選手込み", li: "重要度 LI",
-    li_words: { Low: "低い", Medium: "普通", High: "高い", "Very High": "勝負所" },
-    pen_note: "選手・終盤の継投の使い方込みの勝率（2026 年で事前登録して検証済み）",
-    matchup: p => `対戦（投手 ${p}）`, now: "今 ", nextn: n => `次${n} `,
-    off: "攻撃側", def: "守備側", cannot: "この局面は再現できませんでした（打順が読み取れません）。",
-    opt_key: "青＝攻撃側に有利　赤＝守備側に有利（勝率の増減、ポイント）",
-    opt_key_side: s => `何もしない場合と比べた${s}の勝率の増減（ポイント）<br>青＝得　赤＝損`,
-    post_note: "この試合は事前検証の対象外（ポストシーズンなど）のため、大きな数字はチーム補正の勝率です。「選手込み」は出場選手と継投を織り込んだ勝率で、下のベンチの選択肢と同じ計算です。",
-    off_s: "攻撃側", def_s: "守備側", delta_side: s => `差（${s}から見たポイント）`, step: (a, b) => `${a} / ${b}`,
-    plan: f => `終盤の継投の見込み（守備側 ${f}：直近 60 日の起用と今の点差から。今の投手を除く）`, others: "その他 ", inn: i => `${i}回`,
-    tables: "表で見る", opt: "選択肢", runs: "この回の得点期待値", score1: "1点以上", owp: "攻撃側の勝率", delta: "差（ポイント）",
-    batter: "打者", on_base: "出塁", k: "三振", xbh: "長打", hr: "本塁打",
-    tap: "グラフの点をタップしても局面を移れます。",
-    records: d => `選手の成績は ${d} まで（この試合の前年まで。後から分かった成績は使っていません）。`,
-    limits: "継投の値は、交代した投手がこの回を投げ、7 回以降はそのチームの直近 60 日の起用（今の点差での使い分け。その投手と、この試合で投げた投手、2 日連続登板の投手を除く）、6 回まではブルペン全体の平均が投げるとして計算しています（序盤の継投は大きく出やすい）。",
-    usage_note: "起用パターン＝そのチームが直近 30 日、この回・この点差でいちばん多く使った投手（使える投手のうち）。2026 年の検証では、監督の選択との一致はモデルの最善候補より高めでした（28.7% と 20.1%）。",
-    replay: "▶ 試合を再生", wp_axis_home: h => `▲ ${h}`, wp_axis_away: a => `▼ ${a}`,
-    note_head: "📝 試合の解説", note_cap: "Claude（Sonnet 5.5）が、この画面と同じ勝率と試合記録だけを渡されて事前に書いた文章です。数字とスコアは渡した値と一致するものだけを残しています。",
-    sum_head: (t, n, r, a, p) => `${t}：采配 ${n} 回（評価できたもの ${r} 回）　モデルの最善と一致 ${a} 回　プラス評価 ${p} 回`,
-    sum_cols: ["回", "チーム", "采配", "モデル評価", "最善候補", "最善との差", "起用パターン", "結果", "勝率の変化", "記録"],
-    sum_none: "この試合には代打・代走・継投・盗塁・バント・敬遠の記録がありません。",
-    sum_pick: "表の行を選ぶと、その局面に移ります。",
-    sum_note: "モデル評価＝打席の前に、その采配で采配したチームの勝率が「何もしない」よりどれだけ上がると見ていたか（ポイント）。結果と勝率の変化は、実際に起きたこと（運を含む）。両者は別物です。「対象外」＝前年の記録がない選手か、モデルが扱わない場面（満塁の代走など）。守備位置・休養・故障などはモデルに入っていません。",
-    not_rated2: "対象外", same: "采配と同じ",
-    calls_title: "モデルから見た各采配", calls_key: "点＝実際の采配　白丸＝同じ種類で最善の候補　右ほど采配したチームに有利（勝率、ポイント）", best_name: "モデルの最善候補",
-    miss_head: "モデルならここで動いた：1 ポイント以上の上積みを見ていたのに、その種類の采配がなかった場面（大きい順）",
-    miss_none: "そのような場面はありませんでした（基準：1 ポイント以上）。",
-    miss_note: "継投は 7 回以降のみ（それより前は大きく出すぎるため）。盗塁は「走れ」の判定のときだけ。押すとその局面へ。",
-    win: "勝", loss: "負", vs: "vs", at: "@",
-    // calculator
-    c_title: "勝率計算（エンジン）", c_sub: n => `MLB の ${n} 打席の推移に当てはめたエンジン。全選手をリーグ平均として扱います。`,
-    inning: "イニング", half: "表/裏", outs: "アウト数", diff: "得点差（ホーム − アウェイ）", balls: "ボール", strikes: "ストライク",
-    sched: "規定イニング", r1: "1塁", r2: "2塁", r3: "3塁", xr: "延長は走者二塁から（ポストシーズンはオフ）", presets: "プリセット",
-    home_leads: n => `ホーム ${n} 点リード`, away_leads: n => `アウェイ ${n} 点リード`, tie: "同点",
-    wp_home: "勝利確率（ホーム）", both_wp: (h, a, t) => `ホーム ${h}　アウェイ ${a}（${t}が攻撃中）`, home: "ホーム", away: "アウェイ",
-    game_over: n => `試合終了：${n}回以降の裏でホームがリードしています。`, li_name: "レバレッジ指数",
-    li_desc: "LI 1.0 = 平均 | 2.0+ = 高プレッシャー | 4.0+ = 超高",
-    re_now: (er, p) => `この回の残り期待得点: ${er.toFixed(2)} · 1点以上の確率: ${pc(p)}`,
-    tactical: "作戦（エンジン）", no_tactics: "この状況で使える作戦はありません。",
-    breakeven: (be, t) => `損益分岐の成功率: ${(100 * be).toFixed(1)}%（${t} の攻撃）`, no_breakeven: "どの成功率でもこの盗塁は得になりません",
-    delta_wp: (t, a, b, d) => `${t} の勝利確率: ${a.toFixed(1)}% → ${b.toFixed(1)}%（ΔWP ${sg(d, 1)} pt）`, n_obs: n => `観測されたバント ${n.toLocaleString()} 件`,
-    whatif: "仮説分析：次の打席", whatif_sub: t => `打席が次の結果で終わったときの攻撃側（${t}）の勝利確率（この塁上アウト状況で実際に起きた推移の平均）`,
-    re24: "期待得点（24 塁上アウト状況）", re24_sub: (h, t) => `この回の残り期待得点 / 1点以上の確率、${h}（${t} の攻撃）`,
-    runners: "走者",
-  },
-  EN: {
-    title: "MLB Win Probability Engine", nav_review: "📋 Look back", nav_calc: "⚾ WP calculator",
-    footer: "Computed from MLB Stats API data (© MLB Advanced Media, <a href='https://gdx.mlb.com/components/copyright.txt'>terms</a>) and Baseball Savant (via Hugging Face yasumorishima/mlb-stats). Every number is precomputed. Code MIT — <a href='https://github.com/yasumorishima/mlb-win-probability'>GitHub</a>",
-    find: "Find by", finds: ["📅 Date", "⚾ Team"], date: "Date", game: "Game", team: "Team", season: "Season",
-    none: "No games on this date (only games with data).", loading: "Loading…", failed: "Could not load.",
-    views: ["⚾ Moment", "📝 Game summary"], moment: "Moment",
-    prev: "◀ Prev", next: "Next ▶", hot: "Biggest moment", decisions: "Bench decisions", pick: "(pick)",
-    keys: "Key moments (biggest win-probability swings; tap to jump)",
-    actual: "What happened", result: "Result", swing: (team, a, b, d) => `${team} WP ${pc(a)} → ${pc(b)} (${sg(d, 0)})`,
-    rated: (d, n, r) => `Model: ${sg(d, 1)} pt (${r} of ${n} candidates)`, rated1: d => `Model: ${sg(d, 1)} pt`,
-    not_rated: "(not among the candidates)", steal_call: c => `the model said '${c}'`,
-    go: "go", hold: "hold", after_sub: "rated after the earlier substitution in this plate appearance",
-    usage: (p, r, n) => `Usage pattern: ${p} (model rank ${r}/${n})`, usage_same: (r, n) => `Matches the usage pattern (model rank ${r}/${n})`,
-    top: "Top", bot: "Bot", wp: t => `${t} win prob.`, player: "with players", li: "Leverage",
-    li_words: { Low: "Low", Medium: "Medium", High: "High", "Very High": "Very High" },
-    pen_note: "WP with players and late-inning bullpen usage (pre-registered, checked on 2026)",
-    matchup: p => `Matchups (pitcher ${p})`, now: "now ", nextn: n => `+${n} `,
-    off: "Offense", def: "Defense", cannot: "This moment could not be rebuilt (lineups unreadable).",
-    opt_key: "blue = helps the batting team, red = helps the fielding team (WP points)",
-    opt_key_side: s => `change in the ${s}'s WP vs doing nothing (points)<br>blue = gain, red = loss`,
-    post_note: "This game is outside the pre-registered checks (e.g. postseason): the big number is the team-adjusted WP. 'with players' includes the actual players and bullpen, the same calculation as the bench options below.",
-    off_s: "batting team", def_s: "fielding team", delta_side: s => `diff. (${s}'s view, pts)`, step: (a, b) => `${a} / ${b}`,
-    plan: f => `Expected late-inning arms for ${f} (usage over the last 60 days at the current score; current pitcher excluded)`, others: "others ", inn: i => `${i}th`,
-    tables: "Show as tables", opt: "Option", runs: "Runs this half", score1: "P(score)", owp: "Offense WP", delta: "Change (pt)",
-    batter: "Batter", on_base: "On base", k: "K", xbh: "XBH", hr: "HR",
-    tap: "Tap a point on the chart to jump there.",
-    records: d => `Player records through ${d} (the season before this game: no hindsight).`,
-    limits: "A pitching change assumes the new pitcher finishes this half; from the 7th the team's usage over the last 60 days at the current score pitches (without him, pitchers already used and anyone who pitched on both previous days), before that the pooled bullpen (early changes look large).",
-    usage_note: "Usage pick = the available reliever the team used most over the last 30 days in this inning and score state. In the 2026 check it matched managers more often than the model's best (28.7% vs 20.1%).",
-    replay: "▶ Replay game", wp_axis_home: h => `▲ ${h}`, wp_axis_away: a => `▼ ${a}`,
-    note_head: "📝 Game note (Japanese)", note_cap: "Written in advance by Claude (Sonnet 5.5) from the same win probabilities and play log as this screen; only notes whose numbers and scores match those inputs are kept.",
-    sum_head: (t, n, r, a, p) => `${t}: ${n} calls (${r} rated), matched the model's best ${a}, positive ${p}`,
-    sum_cols: ["Inning", "Team", "Call", "Model", "Best candidate", "Gap to best", "Usage pick", "Result", "WP change", "Play-by-play"],
-    sum_none: "No pinch hitters, pinch runners, pitching changes, steals, bunts or intentional walks in this game.",
-    sum_pick: "Pick a row to jump to that moment.",
-    sum_note: "Model = how many WP points the model expected the call to add for the team that made it, before the play. Result and WP change are what happened (luck included); they are different things. 'not rated' = no previous-season record, or a situation the model does not cover (e.g. a pinch runner with the bases loaded). Positions, rest and injuries are not in the model.",
-    not_rated2: "not rated", same: "same",
-    calls_title: "Each call, as the model saw it", calls_key: "dot = the call made, ring = best candidate of the same kind; right = better for the team that made it (WP points)", best_name: "model's best candidate",
-    miss_head: "Where the model would have moved: a gain of 1 point or more and no call of that kind (largest first)",
-    miss_none: "None (threshold: 1 point).",
-    miss_note: "Pitching changes from the 7th inning only (earlier ones are overstated). Steals only when the call is 'go'. Tap to jump.",
-    win: "W", loss: "L", vs: "vs", at: "@",
-    c_title: "WP calculator (engine)", c_sub: n => `Fitted to ${n} MLB plate appearances. Every player is league-average to the engine.`,
-    inning: "Inning", half: "Half", outs: "Outs", diff: "Score (Home − Away)", balls: "Balls", strikes: "Strikes",
-    sched: "Scheduled innings", r1: "1B", r2: "2B", r3: "3B", xr: "Extra innings start with a runner on 2nd (off for postseason)", presets: "Presets",
-    home_leads: n => `Home leads by ${n}`, away_leads: n => `Away leads by ${n}`, tie: "Tie game",
-    wp_home: "Win Probability (Home)", both_wp: (h, a, t) => `Home ${h} · Away ${a} (${t} batting)`, home: "Home", away: "Away",
-    game_over: n => `Game over: the home team leads in the bottom of the ${n}th or later.`, li_name: "Leverage Index",
-    li_desc: "LI 1.0 = average | 2.0+ = high pressure | 4.0+ = critical",
-    re_now: (er, p) => `Expected runs (rest of half): ${er.toFixed(2)} · P(score): ${pc(p)}`,
-    tactical: "Tactics (engine)", no_tactics: "No tactic applies in this situation.",
-    breakeven: (be, t) => `Break-even success rate: ${(100 * be).toFixed(1)}% (${t} batting)`, no_breakeven: "No success rate makes this steal pay off",
-    delta_wp: (t, a, b, d) => `${t} WP: ${a.toFixed(1)}% → ${b.toFixed(1)}% (ΔWP ${sg(d, 1)} pts)`, n_obs: n => `${n.toLocaleString()} observed bunts`,
-    whatif: "What-If: Next Plate Appearance", whatif_sub: t => `Win probability of the batting team (${t}) if the plate appearance ends in... (average over what happened on such plays in this base-out state)`,
-    re24: "Run Expectancy (24 base-out states)", re24_sub: (h, t) => `Expected runs in the rest of the half / P(at least one run), ${h} half (${t} batting)`,
-    runners: "Runners",
-  },
-};
-
-// ---------- helpers ----------
-let LANG = "JA";
-try { LANG = localStorage.getItem("wp_lang") || "JA"; } catch (e) { /* storage blocked */ }
-const X = () => TXT[LANG];
-const JA = () => LANG === "JA";
-function pc(x) { return `${Math.round(100 * x)}%`; }
-function sg(x, nd) { const v = Number(x).toFixed(nd); return (x >= 0 && !v.startsWith("-") ? "+" : "") + v; }
-function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function el(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
-const $app = () => document.getElementById("app");
-
+// ---------- data ----------
 const cache = new Map();
-async function getJSON(url) {
+function getJSON(url) {
   if (cache.has(url)) return cache.get(url);
   const p = (async () => {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
     const buf = new Uint8Array(await r.arrayBuffer());
-    let text;
-    if (buf[0] === 0x1f && buf[1] === 0x8b) {          // still gzipped (served as application/gzip)
-      const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
-      text = await new Response(ds).text();
-    } else {
-      text = new TextDecoder().decode(buf);           // the server already decoded it
-    }
-    return JSON.parse(text);
+    if (buf[0] !== 0x1f || buf[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));   // the server already decoded it
+    return JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
   })();
   cache.set(url, p);
   p.catch(() => cache.delete(url));
   return p;
 }
-const plotReady = () => new Promise(res => { const f = () => (window.Plotly ? res() : setTimeout(f, 50)); f(); });
-const PCONF = { displayModeBar: false, responsive: true };
-function baseLayout(h) {
-  return { height: h, paper_bgcolor: C.surface, plot_bgcolor: C.surface,
-    font: { family: "system-ui, -apple-system, Segoe UI, sans-serif", color: C.ink2, size: 13 },
-    margin: { l: 48, r: 16, t: 36, b: 36 }, hoverlabel: { bgcolor: "#0a0a1a", font: { color: C.ink } } };
-}
-function liLabel(li) { return li < 0.5 ? "Low" : li < 1.5 ? "Medium" : li < 3 ? "High" : "Very High"; }
 
-function diamond(r, outs, size = 150) {
-  const c = r.map(x => (x ? C.home : "#2c2c3a"));
-  let dots = "";
-  for (let k = 0; k < 3; k++) dots += `<circle cx="${46 + 22 * k}" cy="140" r="7" fill="${k < outs ? C.away : "#2c2c3a"}"/>`;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 150 150" role="img" aria-label="bases">`
-    + `<polygon points="75,22 128,75 75,128 22,75" fill="none" stroke="#3a3a55" stroke-width="2"/>`
-    + `<rect x="116" y="63" width="22" height="22" rx="3" fill="${c[0]}" transform="rotate(45 127 74)"/>`
-    + `<rect x="64" y="11" width="22" height="22" rx="3" fill="${c[1]}" transform="rotate(45 75 22)"/>`
-    + `<rect x="12" y="63" width="22" height="22" rx="3" fill="${c[2]}" transform="rotate(45 23 74)"/>`
-    + `<polygon points="75,120 68,127 75,134 82,127" fill="#f0efec"/>${dots}</svg>`;
+// ---------- state and address ----------
+const S = { view: "review", find: "date", season: null, date: null, team: null, pk: null, k: null, tab: 0, game: null, lost: false, open: new Set() };
+const CS = { inning: 9, half: 1, outs: 1, r: [1, 0, 0], diff: -1, balls: 0, strikes: 0, sched: 9, xr: 1 };
+function hash() {
+  if (S.view === "calc") return "#calc/" + [CS.inning, CS.half, CS.outs, CS.r[0] + 2 * CS.r[1] + 4 * CS.r[2], CS.diff, CS.balls, CS.strikes, CS.sched, CS.xr].join(".");
+  return S.pk ? `#review/${S.pk}/${S.k ?? ""}${S.tab ? "/s" : ""}` : "#review";
 }
-
-// ---------- state & routing ----------
-const S = { view: "review", seasons: null, idx: {}, find: 0, season: null, date: null, team: null, pk: null,
-  game: null, k: 0, gview: 0 };
-
-function setHash() {
-  const h = S.view === "calc" ? "#calc" : (S.pk ? `#review/${S.pk}/${S.k}${S.gview ? "/s" : ""}` : "#review");
-  if (location.hash !== h) history.replaceState(null, "", h);
-}
+function keep(push) { const h = hash(); if (location.hash !== h) history[push ? "pushState" : "replaceState"](null, "", h); }
 function readHash() {
   const p = location.hash.replace(/^#/, "").split("/");
   S.view = p[0] === "calc" ? "calc" : "review";
-  if (S.view === "review" && p[1]) { S.pk = +p[1]; S.k = +(p[2] || 0); S.gview = p[3] === "s" ? 1 : 0; }
+  if (S.view === "review") {
+    S.pk = /^\d+$/.test(p[1] || "") ? +p[1] : null; S.k = /^\d+$/.test(p[2] || "") ? +p[2] : null; S.tab = p[3] === "s" ? 1 : 0;
+    return;
+  }
+  const v = (p[1] || "").split(".").map(Number), lim = [[1, 20], [0, 1], [0, 2], [0, 7], [-10, 10], [0, 3], [0, 2], [7, 9], [0, 1]];
+  if (v.length === 9 && v.every((n, j) => Number.isInteger(n) && n >= lim[j][0] && n <= lim[j][1]) && v[7] !== 8)
+    Object.assign(CS, { inning: v[0], half: v[1], outs: v[2], r: [v[3] & 1, v[3] >> 1 & 1, v[3] >> 2 & 1], diff: v[4], balls: v[5], strikes: v[6], sched: v[7], xr: v[8] });
 }
 
 function chrome() {
+  const x = X();
   document.documentElement.lang = JA() ? "ja" : "en";
-  document.getElementById("title").textContent = X().title;
-  document.getElementById("nav-review").textContent = X().nav_review;
-  document.getElementById("nav-calc").textContent = X().nav_calc;
-  document.getElementById("nav-review").classList.toggle("on", S.view === "review");
-  document.getElementById("nav-calc").classList.toggle("on", S.view === "calc");
-  document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === LANG));
-  document.getElementById("footer").innerHTML = X().footer;
+  document.title = x.title;
+  $("#title").textContent = x.title; $("#tag").textContent = x.tag;
+  for (const v of ["review", "calc"]) {
+    const a = $(`#nav-${v}`); a.textContent = x[`nav_${v}`]; a.classList.toggle("on", S.view === v);
+    if (S.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  document.querySelectorAll(".lang button").forEach(b => { b.classList.toggle("on", b.dataset.lang === LANG); b.setAttribute("aria-pressed", b.dataset.lang === LANG); });
+  $("#footer").innerHTML = x.footer;
 }
-
-async function render() {
+let turn = 0;
+async function render(push = false) {
+  const me = ++turn, f = document.activeElement && document.activeElement.id;
   chrome();
   try {
-    if (S.view === "calc") await renderCalc(); else await renderReview();
+    await (S.view === "calc" ? renderCalc(me) : renderReview(me));
+    if (me !== turn) return;
+    keep(push);
+    if (f && document.getElementById(f)) document.getElementById(f).focus({ preventScroll: true });
   } catch (e) {
-    console.error(e);
-    $app().innerHTML = `<p class="muted">${esc(X().failed)} ${esc(e.message)}</p>`;
+    if (me !== turn) return;
+    console.warn(e);
+    const b = el(`<div class="alert"><p>${esc(X().failed)}</p><button type="button" class="b">${esc(X().retry)}</button></div>`);
+    b.querySelector("button").onclick = () => render();
+    $("#app").replaceChildren(b);
   }
-  setHash();
 }
+const seg = (id, names, on, label) => `<span class="seg" id="${id}" role="group" aria-label="${esc(label)}">${names.map((n, i) => `<button type="button" data-i="${i}" class="${i === on ? "on" : ""}" aria-pressed="${i === on}">${esc(n)}</button>`).join("")}</span>`;
+const options = (rows, cur) => rows.map(([v, n]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
 
 // ---------- look-back: finding a game ----------
-async function seasons() {
-  if (!S.seasons) S.seasons = await getJSON("data/index/seasons.json");
-  return S.seasons;
-}
-async function seasonIndex(s) {
-  if (!S.idx[s]) S.idx[s] = await getJSON(`data/index/${s}.json`);
-  return S.idx[s];
-}
-function gameLabel(g) { return `${g.an} @ ${g.hn}  ${g.as}-${g.hs}`; }
-function teamGameLabel(g, tid) {
-  const home = g.hid === tid, opp = home ? g.a : g.h;
-  const own = home ? g.hs : g.as, oth = home ? g.as : g.hs;
-  return `${g.date.slice(5).replace("-", "/")} ${home ? X().vs : X().at} ${opp}  ${own}-${oth} ${own > oth ? X().win : X().loss}`;
-}
-
-async function renderReview() {
-  const x = X();
-  const ss = await seasons();
-  if (S.season == null) S.season = ss.seasons[0];
-  let idx = await seasonIndex(S.season);
-  if (S.pk && !idx.find(g => g.pk === S.pk)) {          // a game from the URL: find its season
-    for (const s of ss.seasons) {
-      const ix = await seasonIndex(s);
-      if (ix.find(g => g.pk === S.pk)) { S.season = s; idx = ix; break; }
-    }
+async function renderReview(me) {
+  const x = X(), app = $("#app");
+  if (!app.firstElementChild || !app.querySelector("#gamebox")) app.innerHTML = `<p class="muted">${esc(x.loading)}</p>`;
+  const all = (await getJSON("data/index/seasons.json")).seasons;
+  if (S.season == null) S.season = all[0];
+  let idx = await getJSON(`data/index/${S.season}.json`);
+  if (S.pk && !idx.some(g => g.pk === S.pk)) {                    // a game from the address: find its season
+    let hit = null;
+    for (const s of all) { const ix = await getJSON(`data/index/${s}.json`); if (ix.some(g => g.pk === S.pk)) { hit = s; idx = ix; break; } }
+    if (hit) S.season = hit; else { S.lost = true; S.pk = null; S.k = null; S.tab = 0; }
   }
-  const cur = idx.find(g => g.pk === S.pk);
-  if (cur) { S.date = cur.date; }
-  if (!S.date || !idx.some(g => g.date === S.date)) S.date = idx.length ? idx[0].date : null;
+  if (me !== turn) return;
   const teams = new Map();
   for (const g of idx) { teams.set(g.hid, g.hn); teams.set(g.aid, g.an); }
-  const tlist = [...teams.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  if (S.team == null || !teams.has(S.team)) S.team = cur ? cur.hid : (tlist[0] || [null])[0];
-  const pool = S.find === 0 ? idx.filter(g => g.date === S.date) : idx.filter(g => g.hid === S.team || g.aid === S.team);
-  if (!S.pk || !pool.some(g => g.pk === S.pk)) { if (pool.length) { S.pk = pool[0].pk; S.k = 0; S.gview = 0; } }
-  const dates = idx.map(g => g.date);
+  const cur = idx.find(g => g.pk === S.pk);
+  if (cur) { S.date = cur.date; if (S.team !== cur.hid && S.team !== cur.aid) S.team = cur.hid; }
+  const dates = [...new Set(idx.map(g => g.date))];               // newest first
+  if (!dates.includes(S.date)) S.date = dates[0];
+  if (!teams.has(S.team)) S.team = idx[0].hid;
+  const pool = idx.filter(g => (S.find === "date" ? g.date === S.date : g.hid === S.team || g.aid === S.team));
+  if (!pool.some(g => g.pk === S.pk)) { S.pk = pool[0].pk; S.k = null; S.tab = 0; }
+  const di = dates.indexOf(S.date), byDate = S.find === "date";
+  const label = g => {
+    if (byDate) return `${tname(g.aid, g.an)} ${g.as} - ${g.hs} ${tname(g.hid, g.hn)}`;
+    const h = g.hid === S.team, own = h ? g.hs : g.as, opp = h ? g.as : g.hs, o = h ? tname(g.aid, g.an) : tname(g.hid, g.hn);
+    return `${dateText(g.date)} ${own > opp ? x.win : own < opp ? x.loss : x.draw} ${own} - ${opp} ${JA() ? "対" : h ? "vs " : "at "}${o}`;
+  };
   const root = el(`<div>
-    <div class="row">
-      <label>${esc(x.find)}<span class="seg" id="find">${x.finds.map((f, i) => `<button type="button" data-i="${i}" class="${i === S.find ? "on" : ""}">${esc(f)}</button>`).join("")}</span></label>
-      <label>${esc(x.season)}<select id="season">${ss.seasons.map(s => `<option ${s === S.season ? "selected" : ""}>${s}</option>`).join("")}</select></label>
-      ${S.find === 0
-        ? `<label>${esc(x.date)}<input type="date" id="date" value="${S.date || ""}" min="${dates[dates.length - 1] || ""}" max="${dates[0] || ""}"></label>`
-        : `<label>${esc(x.team)}<select id="team">${tlist.map(([id, n]) => `<option value="${id}" ${id === S.team ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`}
-      <label style="flex:1;min-width:220px">${esc(x.game)}<select id="game">${pool.map(g => `<option value="${g.pk}" ${g.pk === S.pk ? "selected" : ""}>${esc(S.find === 0 ? gameLabel(g) : teamGameLabel(g, S.team))}</option>`).join("")}</select></label>
-    </div>
-    <div id="gamebox"></div></div>`);
-  $app().replaceChildren(root);
-  root.querySelectorAll("#find button").forEach(b => b.onclick = () => { S.find = +b.dataset.i; render(); });
-  root.querySelector("#season").onchange = e => { S.season = +e.target.value; S.date = null; S.pk = null; render(); };
-  const d = root.querySelector("#date");
-  if (d) d.onchange = e => { S.date = e.target.value; S.pk = null; render(); };
-  const t = root.querySelector("#team");
-  if (t) t.onchange = e => { S.team = +e.target.value; S.pk = null; render(); };
-  root.querySelector("#game").onchange = e => { S.pk = +e.target.value; S.k = 0; S.gview = 0; render(); };
-  const box = root.querySelector("#gamebox");
-  if (!pool.length || !S.pk) { box.innerHTML = `<p class="muted">${esc(x.none)}</p>`; return; }
-  box.innerHTML = `<p class="muted">${esc(x.loading)}</p>`;
-  const pk = S.pk;
-  const g = await getJSON(`data/games/${S.season}/${pk}.json.gz`);
-  if (S.pk !== pk) return;
+    ${S.lost ? `<div class="alert">${esc(x.no_game)}</div>` : ""}
+    <div class="find">
+      <select id="season" aria-label="${esc(x.season)}">${options(all.map(s => [s, x.year(s)]), S.season)}</select>
+      ${byDate ? `<span class="step"><button type="button" class="b" id="older" aria-label="${esc(x.older)}" ${di < dates.length - 1 ? "" : "disabled"}>‹</button><select id="date" aria-label="${esc(x.date)}">${options(dates.map(d => [d, dateText(d)]), S.date)}</select><button type="button" class="b" id="newer" aria-label="${esc(x.newer)}" ${di > 0 ? "" : "disabled"}>›</button></span>`
+        : `<select id="team" aria-label="${esc(x.team)}">${options([...teams].map(([id, n]) => [id, tname(id, n)]).sort((a, b) => a[1].localeCompare(b[1], JA() ? "ja" : "en")), S.team)}</select>`}
+      <select id="game" aria-label="${esc(x.game)}">${options(pool.map(g => [g.pk, label(g)]), S.pk)}</select>
+      <button type="button" class="linkb" id="how">${esc(byDate ? x.by_team : x.by_date)}</button>
+    </div><div id="gamebox"><p class="muted">${esc(x.loading)}</p></div></div>`);
+  S.lost = false;
+  const go = o => { Object.assign(S, { pk: null, k: null, tab: 0 }, o); render(true); };
+  const on = (id, f) => { const n = root.querySelector(id); if (n) n[n.tagName === "BUTTON" ? "onclick" : "onchange"] = () => f(n.value); };
+  on("#season", v => go({ season: +v, date: null }));
+  on("#date", v => go({ date: v }));
+  on("#older", () => go({ date: dates[di + 1] }));
+  on("#newer", () => go({ date: dates[di - 1] }));
+  on("#team", v => go({ team: +v }));
+  on("#game", v => go({ pk: +v }));
+  on("#how", () => { S.find = byDate ? "team" : "date"; render(); });
+  app.replaceChildren(root);
+  const g = await getJSON(`data/games/${S.season}/${S.pk}.json.gz`);
+  if (me !== turn) return;
   S.game = g;
-  S.k = Math.max(0, Math.min(S.k, g.tl.length - 1));
-  await drawGame(box);
+  if (S.k == null || S.k >= g.tl.length) S.k = L.story(g).top ? L.story(g).top.k : 0;
+  drawGame(root.querySelector("#gamebox"), idx.find(q => q.pk === S.pk).type);
 }
 
-// ---------- look-back: one game ----------
-function innLabel(t) { return JA() ? `${t.i}回${t.h === "t" ? "表" : "裏"}` : `${t.h === "t" ? "T" : "B"}${t.i}`; }
-function momentLabel(t) {
-  const half = JA() ? (t.h === "t" ? "表" : "裏") : (t.h === "t" ? "T" : "B");
-  const inn = JA() ? `${t.i}${half}` : `${half}${t.i}`;
-  const outs = JA() ? `${t.o}死` : `${t.o} out`;
-  const b = (JA() ? ["一", "二", "三"] : ["1", "2", "3"]).filter((_, j) => t.r[j]).join("") || (JA() ? "走者なし" : "empty");
-  return `${inn} ${outs} ${b} — ${t.b}`;
+// ---------- look-back: the game ----------
+let LINE = null;
+const team = s => { const m = S.game.meta[s]; return tname(m.id, m.name); };
+function eventText(g, k) {
+  const t = g.tl[k], r = L.runs(g, k), n = r.home + r.away;
+  return `${evName(t.e) || (JA() ? "打席の途中で終了" : "ended mid at-bat")}${n > 0 ? (JA() ? `（${X().runs(n)}）` : ` (${X().runs(n)})`) : ""}`;
 }
-function keyMoments(g, n = 5) {
-  const sw = [];
-  g.tl.forEach((t, k) => { if (k + 1 < g.wp.length) { const d = 100 * (g.wp[k + 1] - g.wp[k]); sw.push([k, t.h === "b" ? d : -d]); } });
-  return sw.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, n).sort((a, b) => a[0] - b[0]);
+const swingEnds = (g, s) => [pc(s.from), pc(s.to, s.k + 2 === g.wp.length && L.winner(g))];
+function drawGame(box, type) {
+  const x = X(), g = S.game, m = g.meta, st = L.story(g), sc = L.scenes(g), last = g.tl[g.tl.length - 1];
+  let line = "";
+  if (st.winner) {
+    const w = team(st.winner), t = g.tl[st.low.k];
+    line = st.low.p < .4 ? x.low(w, innText(t.i, t.h), pc(st.low.p)) : x.never(w, pc(st.low.p));
+  }
+  const side = s => `<span class="tm ${s} ${st.winner === s ? "w" : ""}"><span>${esc(team(s))}</span><b>${s === "home" ? m.hs : m.as}</b></span>`;
+  const mark = s => (st.top && s.k === st.top.k && sc.length > 1 ? `<em>${esc(x.most)}</em>` : "");
+  box.replaceChildren(el(`<article>
+    <header class="res"><p class="ink2">${esc(dateText(m.date, true))}　${esc(TYPE[LANG][type] || "")}${last.i > m.sched ? `　${esc(x.extra(last.i))}` : ""}</p>
+      <h1>${side("away")}<i>–</i>${side("home")}</h1>
+      <p class="lead"><b>${esc(st.winner ? x.won(team(st.winner)) : x.tie)}${JA() ? "。" : "."}</b> ${esc(line)}</p></header>
+    <section class="card"><div class="hd"><h2>${esc(x.line)}</h2><button type="button" class="linkb" id="replay">${esc(x.replay)}</button></div>
+      <div id="line"></div><p class="muted small">${esc(x.line_hint)}</p></section>
+    <section><h2>${esc(x.scenes)}</h2><ol class="scenes">${sc.map((s, j) => {
+      const t = g.tl[s.k], [a, b] = swingEnds(g, s);
+      return `<li><button type="button" class="${s.side}" data-k="${s.k}"><i>${j + 1}</i><span><small>${esc(innShort(t.i, t.h))}　${esc(sitText(t))}${mark(s)}</small><strong>${esc(pname(t.b))}${JA() ? "　" : ": "}${esc(eventText(g, s.k))}</strong><span>${x.scene_wp(esc(team(s.side)), a, b)}</span></span></button></li>`;
+    }).join("")}</ol></section>
+    ${m.note ? `<details data-k="note"><summary>${esc(x.note_head)}</summary><div class="note"><p>${esc(m.note)}</p><p class="muted small">${esc(x.note_cap)}</p></div></details>` : ""}
+    <div class="tabs">${seg("tab", x.tabs, S.tab, x.tabs.join(" / "))}</div>
+    <section id="more"></section></article>`));
+  remember(box);
+  LINE = WPCharts.wpLine($("#line"), { wp: g.wp, halves: L.halves(g), scenes: sc, sel: S.tab ? null : S.k, home: team("home"), away: team("away"), even: x.even,
+    label: x.line_label(team("home"), team("away")), inn: h => (JA() ? `${h.i}回` : ord(h.i)),
+    aria: j => { const t = g.tl[sc[j].k]; return `${j + 1}. ${innShort(t.i, t.h)} ${pname(t.b)} ${eventText(g, sc[j].k)}`; },
+    tip: k => { const t = g.tl[k], s = L.swing(g, k), [a, b] = swingEnds(g, s); return `${esc(innShort(t.i, t.h))}　${esc(sitText(t))}<br><b>${esc(pname(t.b))}</b> ${esc(eventText(g, k))}<br>${x.scene_wp(esc(team(s.side)), a, b)}`; },
+    onPick: pick });
+  $("#replay").onclick = () => LINE.play();
+  box.querySelectorAll(".scenes button").forEach(b => b.onclick = () => pick(+b.dataset.k));
+  box.querySelectorAll("#tab button").forEach(b => b.onclick = () => { S.tab = +b.dataset.i; drawMore(); keep(true); });
+  drawMore();
 }
-function shortOpt(o) {
-  if (o.k === "steal") return JA() ? (o.o.includes("steal_2b") ? "二盗" : "三盗") : o.o.split(":")[0].replace(/_/g, " ");
-  return JA() ? o.lj : o.le;
+function remember(box) {                                          // a group the reader opened stays open on the next moment
+  box.querySelectorAll("details[data-k]").forEach(d => { d.open = S.open.has(d.dataset.k); d.ontoggle = () => S.open[d.open ? "add" : "delete"](d.dataset.k); });
 }
-function rateText(dec) {
-  const x = X(), r = dec.r;
-  if (!dec.rated) return "";
-  let s;
-  if (!r) s = x.not_rated;
-  else if (dec.t === "steal") s = x.steal_call(r.call === "go" ? x.go : x.hold) + (JA() ? `（${pc(r.psu)} / ${pc(r.be)}）` : ` (${pc(r.psu)} / ${pc(r.be)})`);
-  else if (r.rank == null) s = x.rated1(r.g);
-  else s = x.rated(r.g, r.n, r.rank);
-  if (dec.after) s += JA() ? `（${x.after_sub}）` : ` (${x.after_sub})`;
-  if (dec.u) s += "　／　" + (dec.u.same ? x.usage_same(dec.u.rank, dec.u.n) : x.usage(JA() ? dec.u.j : dec.u.e, dec.u.rank, dec.u.n));
+function drawMore() {
+  document.querySelectorAll("#tab button").forEach((b, i) => { b.classList.toggle("on", i === S.tab); b.setAttribute("aria-pressed", i === S.tab); });
+  document.querySelectorAll(".scenes button").forEach(b => b.classList.toggle("on", !S.tab && +b.dataset.k === S.k));
+  LINE.select(S.tab ? null : S.k);
+  if (S.tab) drawSummary($("#more")); else drawMoment($("#more"));
+}
+function pick(k) {
+  S.k = k; S.tab = 0;
+  drawMore(); keep(false);
+  const h = $("#more"), top = h.getBoundingClientRect().top;
+  if (top > innerHeight - 320 || top < 0) h.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+function diamond(r, outs) {
+  const b = [[116, 63, 127, 74], [64, 11, 75, 22], [12, 63, 23, 74]].map(([x, y, cx, cy], j) => `<rect x="${x}" y="${y}" width="22" height="22" rx="3" class="${r[j] ? "on" : ""}" transform="rotate(45 ${cx} ${cy})"/>`).join("");
+  const o = [0, 1, 2].map(k => `<circle cx="${53 + 22 * k}" cy="142" r="7" class="${k < outs ? "out" : ""}"/>`).join("");
+  return `<svg class="dia" viewBox="0 0 150 152" role="img" aria-label="${esc(`${outText(outs)} ${baseText(r)}`)}"><polygon points="75,22 128,75 75,128 22,75"/>${b}${o}</svg>`;
+}
+const liWord = li => X().li_words[li < .5 ? "Low" : li < 1.5 ? "Medium" : li < 3 ? "High" : "Very High"];
+const wpBar = (p, final) => `<div class="wpb"><span class="away">${esc(team("away"))} <b>${final ? pc(1 - p, true) : `${100 - L.pct(p)}%`}</b></span><span class="home"><b>${pc(p, final)}</b> ${esc(team("home"))}</span><div><i style="width:${(100 * (1 - p)).toFixed(2)}%"></i></div></div>`;
+const plain = (ja, en) => jn(JA() ? ja || "" : (en || "").replace(/^PH /, "Pinch-hit ").replace(/^PR /, "Pinch-run ").replace(/^new P /, "Bring in ").replace(/^sac bunt/, "Sacrifice bunt").replace(/^intentional/, "Intentional").replace(/^no move/, "Do nothing"));
+function optText(o) {                                             // [label, small print]
+  const x = X();
+  if (o.k !== "steal") return [plain(o.lj, o.le), ""];
+  return [stealText(JA() ? o.lj : o.le), x.steal_call(o.go ? x.go : x.hold, pr(o.psu), pr(o.be))];
+}
+function stealText(s) {                                           // the runner is missing in extra innings (placed on 2nd by rule)
+  const third = /三盗|3b/.test(s), m = /[（(](.*?)\s*(?:成功見込み|est\.)/.exec(s), who = m && m[1] ? pname(m[1]) : X().miss_runner;
+  return JA() ? `${third ? "三盗" : "二盗"}（${who}）` : `Steal ${third ? "3rd" : "2nd"} (${who})`;
+}
+function rateText(d, side) {
+  const x = X(), r = d.r;
+  if (!d.rated) return "";
+  let s = x.model;
+  if (!r) s += x.not_rated;
+  else if (d.t === "steal") s += x.steal_call(r.call === "go" ? x.go : x.hold, pr(r.psu), pr(r.be));
+  else s += x.gain(team(side), sg(r.g, 1)) + (r.rank == null ? "" : x.rank(r.n, r.rank));
+  if (d.after) s += JA() ? `（${x.after_sub}）` : ` (${x.after_sub})`;
+  if (d.u) s += `${JA() ? "。" : ". "}${d.u.same ? x.usage_same(d.u.rank, d.u.n) : x.usage(plain(d.u.j, d.u.e), d.u.rank, d.u.n)}`;
   return s;
 }
+const who = (t, d) => { const bat = t.h === "b" ? "home" : "away"; return ["pitch_change", "intentional_walk"].includes(d) ? L.other(bat) : bat; };
 
-async function drawGame(box) {
-  const x = X(), g = S.game, m = g.meta;
-  box.replaceChildren();
-  if (m.note) box.append(el(`<details open><summary>${esc(x.note_head)}</summary><div class="note">${esc(m.note)}<div class="muted small" style="margin-top:6px">${esc(x.note_cap)}</div></div></details>`));
-  const seg = el(`<div class="seg" style="margin:6px 0">${x.views.map((v, i) => `<button type="button" data-i="${i}" class="${i === S.gview ? "on" : ""}">${esc(v)}</button>`).join("")}</div>`);
-  seg.querySelectorAll("button").forEach(b => b.onclick = () => { S.gview = +b.dataset.i; drawGame(box); setHash(); });
-  box.append(seg);
-  const body = el(`<div></div>`);
-  box.append(body);
-  await plotReady();
-  if (S.gview === 1) drawSummary(body); else drawMoment(body);
-  setHash();
-}
-
-function jump(k, toMoment = true, scrollTop = true) {
-  S.k = k;
-  if (toMoment) S.gview = 0;
-  const y = window.scrollY;
-  drawGame(document.getElementById("gamebox")).then(() => { if (!scrollTop) window.scrollTo({ top: y }); });
-  if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function drawMoment(body) {
-  const x = X(), g = S.game, m = g.meta, n = g.tl.length, k = S.k, t = g.tl[k];
-  const decKs = g.tl.map((t_, j) => (t_.ndec.length ? j : null)).filter(j => j !== null);
-  const decName = d => (JA() ? (DEC_JA[d] || d) : d);
-  const nav = el(`<div>
-    <div class="row">
-      <button class="b" id="prev">${esc(x.prev)}</button><button class="b" id="next">${esc(x.next)}</button>
-      <button class="b" id="hot">${esc(x.hot)}</button>
-      <label style="flex:1;min-width:220px">${esc(x.decisions)}<select id="dec"><option value="">${esc(x.pick)}</option>${decKs.map(j => `<option value="${j}" ${j === k ? "selected" : ""}>${esc(momentLabel(g.tl[j]) + "  ・" + g.tl[j].ndec.map(decName).join("／"))}</option>`).join("")}</select></label>
-    </div>
-    <div class="muted small">${esc(x.keys)}</div>
-    <div class="keys">${keyMoments(g).map(([kk, dd]) => `<button class="b ${kk === k ? "on" : ""}" data-k="${kk}" title="${esc(g.tl[kk].x)}">${esc(innLabel(g.tl[kk]).replace("回", ""))} ${sg(dd, 0)}</button>`).join("")}</div>
-    <input type="range" class="slider" id="slider" min="0" max="${n - 1}" value="${k}" aria-label="${esc(x.moment)}">
-    <div><b>${esc(x.moment)}:</b> ${esc(momentLabel(t))}</div></div>`);
-  body.append(nav);
-  nav.querySelector("#prev").onclick = () => k > 0 && jump(k - 1);
-  nav.querySelector("#next").onclick = () => k < n - 1 && jump(k + 1);
-  nav.querySelector("#hot").onclick = () => jump(g.li.reduce((b, v, j) => (v > g.li[b] ? j : b), 0));
-  nav.querySelector("#dec").onchange = e => e.target.value !== "" && jump(+e.target.value);
-  nav.querySelectorAll(".keys button").forEach(b => b.onclick = () => jump(+b.dataset.k));
-  const sl = nav.querySelector("#slider");
-  sl.oninput = () => { nav.lastElementChild.innerHTML = `<b>${esc(x.moment)}:</b> ${esc(momentLabel(g.tl[+sl.value]))}`; };
-  sl.onchange = () => jump(+sl.value, true);
-
-  const sticky = el(`<div class="stickynav"><button class="b" id="sprev" ${k ? "" : "disabled"}>${esc(x.prev)}</button>
-    <span class="small ink2">${esc(innLabel(t))} ${esc(x.step(k + 1, n))}</span>
-    <button class="b" id="snext" ${k < n - 1 ? "" : "disabled"}>${esc(x.next)}</button></div>`);
-  body.append(sticky);
-  sticky.querySelector("#sprev").onclick = () => k > 0 && jump(k - 1, true, false);
-  sticky.querySelector("#snext").onclick = () => k < n - 1 && jump(k + 1, true, false);
-  const prev = k ? g.tl[k - 1] : null;
-  const hs = prev ? prev.hs : 0, as = prev ? prev.as : 0;
-  const batHome = t.h === "b", batTeam = batHome ? m.hteam : m.ateam, fldTeam = batHome ? m.ateam : m.hteam;
-  const mm = g.m[k], opts = mm && mm.opt, mu = mm && mm.mu;
-  // what happened
-  const lines = t.dec.map(d => `<li><b>${esc(decName(d.t))}</b> — ${esc(d.x)}<br><span class="ink2">${esc(rateText(d))}</span></li>`).join("");
-  let swing = "";
-  if (k + 1 < g.wp.length) {
-    const a = g.wp[k], b = g.wp[k + 1];
-    const [aw, bw] = batHome ? [a, b] : [1 - a, 1 - b];
-    swing = x.swing(batTeam, aw, bw, 100 * (bw - aw));
-  }
-  body.append(el(`<div class="actual"><div><b>${esc(x.actual)}</b></div>${lines ? `<ul>${lines}</ul>` : ""}
-    <div>${esc(x.result)}: ${t.e ? `<b>${esc(evName(t.e))}</b>　` : ""}<span class="${JA() ? "ink2 small" : ""}">${esc(t.x)}</span></div><div class="ink2">${esc(swing)}</div></div>`));
-  if (!mm) body.append(el(`<p class="muted small">${esc(x.cannot)}</p>`));
-  // cards
-  const home = g.wp[k], batWp = batHome ? home : 1 - home;
-  const playerWp = !g.pen[k] && opts && opts.off.length ? opts.off[0].w : null;
-  const li = g.li[k], hot = li >= 1.5;
-  const cards = el(`<div class="grid3">
-    <div class="card"><div class="ink2">${esc(m.ateam)} @ ${esc(m.hteam)}</div>
-      <div class="score">${as} – ${hs}</div>
-      <div class="ink2" style="font-size:1.2rem">${t.i}${t.h === "t" ? x.top : x.bot}</div>${diamond(t.r, Math.min(t.o, 3))}</div>
-    <div class="card"><div class="ink2">${esc(x.wp(batTeam))}</div>
-      <div class="wpbig">${pc(batWp)}</div>
-      ${playerWp != null ? `<div class="ink2">${esc(x.player)} <b style="color:${C.ink}">${pc(playerWp)}</b></div><div class="muted small">${esc(x.post_note)}</div>` : ""}
-      ${g.pen[k] ? `<div class="muted small">${esc(x.pen_note)}</div>` : ""}
-      <div class="li ${hot ? "li-hot" : ""}"><span class="ink2">${esc(x.li)}</span> <b>${li.toFixed(1)}</b> <span class="muted">${esc(x.li_words[liLabel(li)])}</span></div></div>
-    <div class="card" id="mu"></div></div>`);
-  body.append(cards);
-  if (mu) {
-    cards.querySelector("#mu").append(el(`<div><b>${esc(x.matchup(mu.pit))}</b></div>`));
-    const div = el(`<div class="chart"></div>`);
-    cards.querySelector("#mu").append(div);
-    figMatchups(div, mu);
-  } else if (!opts) cards.querySelector("#mu").append(el(`<p class="muted">${esc(x.cannot)}</p>`));
-  // WP chart
-  const wpdiv = el(`<div class="chart card" style="margin-top:12px;padding:4px"></div>`);
-  body.append(wpdiv);
-  figWP(wpdiv, g, k);
-  body.append(el(`<p class="muted small">${esc(x.tap)}</p>`));
-  if (opts) {
-    for (const o of opts.off) if (o.k === "steal") body.append(el(stealBadge(o)));
-    const two = el(`<div class="grid2"><div class="chart card" style="padding:4px"></div><div class="chart card" style="padding:4px"></div></div>`);
-    body.append(two);
-    figOptions(two.children[0], opts.off, `${x.off}（${opts.bat}）`, 1, x.off_s);
-    figOptions(two.children[1], opts.def, `${x.def}（${opts.pit}）`, -1, x.def_s);
-    if (opts.plan) {
-      body.append(el(`<div class="card plan" style="margin-top:8px;font-size:14px"><div class="ink2 small" style="margin-bottom:4px">${esc(x.plan(fldTeam))}</div>
-        ${opts.plan.map(p => `<div><span class="inn">${esc(x.inn(p.i))}</span>${p.rows.map(([nm, v]) => `${esc(nm)} <b>${pc(v)}</b>`).concat([x.others + pc(p.other)]).join(" · ")}</div>`).join("")}</div>`));
-    }
-    const rows = (list, sign, side) => `<table class="t"><tr><th>${esc(x.opt)}</th><th>${esc(x.runs)}</th><th>${esc(x.score1)}</th><th>${esc(x.owp)}</th><th>${esc(x.delta_side(side))}</th></tr>`
-      + list.map(o => `<tr><td>${esc(JA() ? o.lj : o.le)}</td><td>${o.rm == null ? "" : o.rm.toFixed(2)}</td><td>${o.ps == null ? "" : pc(o.ps)}</td><td>${(100 * o.w).toFixed(1)}%</td><td>${sg(sign * 100 * o.d, 1)}</td></tr>`).join("") + "</table>";
-    const mut = mu ? `<table class="t"><tr><th>${esc(x.batter)}</th><th>${esc(x.on_base)}</th><th>${esc(x.k)}</th><th>${esc(x.xbh)}</th><th>${esc(x.hr)}</th></tr>`
-      + mu.rows.map(r => `<tr><td>${esc((r.o === 0 ? x.now : x.nextn(r.o)) + r.n)}</td><td>${pc(r.p_on_base)}</td><td>${pc(r.p_k)}</td><td>${pc(r.p_xbh)}</td><td>${(100 * r.p_hr).toFixed(1)}%</td></tr>`).join("") + "</table>" : "";
-    body.append(el(`<details><summary>${esc(x.tables)}</summary><div class="tablewrap">${mut}${rows(opts.off, 1, x.off_s)}${rows(opts.def, -1, x.def_s)}</div></details>`));
-    body.append(el(`<p class="muted small">${esc(x.records(opts.rec) + " " + x.limits + (t.dec.some(d => d.t === "pitch_change") ? " " + x.usage_note : ""))}</p>`));
-  }
-}
-
-function stealBadge(o) {
-  const go = o.go, color = go ? C.home : C.away;
-  const word = JA() ? (go ? "走れ" : "走るな") : (go ? "GO" : "HOLD");
-  const what = JA() ? (o.o.includes("steal_2b") ? "二盗" : "三盗") : (o.o.includes("steal_2b") ? "steal 2B" : "steal 3B");
-  const nums = JA() ? `成功見込み ${pc(o.psu)} ／ 必要 ${pc(o.be)}` : `est. ${pc(o.psu)} / needed ${pc(o.be)}`;
-  return `<div class="badge" style="border-color:${color}"><b style="color:${color}">${go ? "▶" : "■"} ${what}：${word}</b><span class="ink2" style="margin-left:12px">${nums}</span></div>`;
-}
-
-// ---------- charts (ports of bench_viz.py) ----------
-function figWP(div, g, mark) {
-  const x = X(), m = g.meta;
-  const xs = g.wp.map((_, i) => i), ys = g.wp.map(v => 100 * v);
-  const lab = t => (JA() ? `${t.i}${t.h === "t" ? "表" : "裏"}` : `${t.h === "t" ? "T" : "B"}${t.i}`);
-  const hover = g.wp.map((w, i) => {
-    if (!i) return `${m.hteam}: ${Math.round(100 * w)}%`;
-    const t = g.tl[i - 1];
-    return `${lab(t)} ${esc(evName(t.e))}<br>${esc((t.x || "").slice(0, 90))}<br>${esc(m.hteam)}: ${Math.round(100 * w)}% (${sg(Math.round(100 * (w - g.wp[i - 1])), 0)})`;
-  });
-  const sw = [];
-  const gap = Math.max(4, Math.floor(g.wp.length / 12));
-  const cand = xs.slice(1).sort((a, b) => Math.abs(g.wp[b] - g.wp[b - 1]) - Math.abs(g.wp[a] - g.wp[a - 1]));
-  for (const i of cand) { if (sw.every(j => Math.abs(i - j) >= gap)) sw.push(i); if (sw.length === 3) break; }
-  const tr = [
-    { x: xs, y: ys.map(v => Math.max(v, 50)), mode: "lines", line: { width: 0 }, hoverinfo: "skip", showlegend: false },
-    { x: xs, y: xs.map(() => 50), mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: "rgba(57,135,229,0.22)", hoverinfo: "skip", showlegend: false },
-    { x: xs, y: ys.map(v => Math.min(v, 50)), mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: "rgba(230,103,103,0.22)", hoverinfo: "skip", showlegend: false },
-    { x: xs, y: ys, mode: "lines+markers", line: { color: C.ink, width: 2 }, marker: { size: 9, color: "rgba(0,0,0,0)" }, hovertext: hover, hoverinfo: "text", showlegend: false },
-    { x: sw, y: sw.map(i => ys[i]), mode: "markers+text", hoverinfo: "skip", showlegend: false,
-      marker: { size: 11, color: sw.map(i => (g.wp[i] > g.wp[i - 1] ? C.home : C.away)), line: { color: C.surface, width: 2 } },
-      text: sw.map(i => `${lab(g.tl[i - 1])} ${sg(Math.round(100 * (g.wp[i] - g.wp[i - 1])), 0)}`), textposition: "top center", textfont: { color: C.ink, size: 12 } },
-    { x: [mark], y: [ys[mark]], mode: "markers", marker: { size: 16, color: C.ink, line: { color: C.surface, width: 3 } }, hoverinfo: "skip", showlegend: false },
-  ];
-  const lay = Object.assign(baseLayout(300), {
-    xaxis: { showgrid: false, zeroline: false, showticklabels: false, range: [0, Math.max(xs.length - 1, 1) + 1], fixedrange: true },
-    yaxis: { range: [0, 100], ticksuffix: "%", gridcolor: C.grid, zeroline: false, tickvals: [0, 25, 50, 75, 100], fixedrange: true },
-    hovermode: "x unified",
-    shapes: [{ type: "line", x0: mark, x1: mark, yref: "paper", y0: 0, y1: 1, line: { color: C.ink, width: 1, dash: "dot" } }],
-    annotations: [
-      { xref: "paper", yref: "y", x: 0.005, y: 96, text: x.wp_axis_home(m.hteam), showarrow: false, xanchor: "left", font: { color: C.home, size: 12 } },
-      { xref: "paper", yref: "y", x: 0.005, y: 4, text: x.wp_axis_away(m.ateam), showarrow: false, xanchor: "left", font: { color: C.away, size: 12 } }],
-    updatemenus: [{ type: "buttons", showactive: false, x: 1.0, y: 1.14, xanchor: "right", yanchor: "top", bgcolor: C.surface2, bordercolor: C.grid,
-      font: { color: C.ink, size: 12 }, buttons: [{ label: x.replay, method: "animate",
-        args: [null, { frame: { duration: 70, redraw: false }, transition: { duration: 0 }, fromcurrent: false, mode: "immediate" }] }] }],
-  });
-  const steps = [...new Set(Array.from({ length: 25 }, (_, j) => Math.max(2, Math.round(xs.length * (j + 1) / 25))).concat([xs.length]))].sort((a, b) => a - b);
-  const frames = steps.map(nn => ({ name: String(nn), data: [{ x: xs.slice(0, nn), y: ys.slice(0, nn), mode: "lines" }], traces: [3] }));
-  Plotly.newPlot(div, tr, lay, PCONF).then(() => Plotly.addFrames(div, frames));
-  div.on("plotly_click", ev => {
-    const p = ev.points && ev.points[0];
-    if (!p) return;
-    const j = Math.round(p.x);
-    if (j >= 0 && j < g.tl.length && j !== S.k) jump(j);
-  });
-}
-
-function figOptions(div, rows, title, sign = 1, side = "") {
-  // r.d is the change in the batting team's WP; sign -1 shows it from the fielding team's side (positive = good for them)
-  const x = X();
-  rows = rows.filter(r => r.k !== "none").sort((a, b) => sign * (a.d - b.d));   // best for this side at the bottom = top of the chart
-  const labels = rows.map(shortOpt), vals = rows.map(r => sign * 100 * r.d);
-  const span = Math.max(...vals.map(Math.abs), 0.5) * 1.6;
-  const lay = Object.assign(baseLayout(Math.max(140, 34 * rows.length + 80)), {
-    margin: { l: 48, r: 16, t: 70, b: 36 },
-    title: { text: `${esc(title)}<br><span style='font-size:11px;color:${C.ink2}'>${side ? x.opt_key_side(esc(side)) : esc(x.opt_key)}</span>`, font: { color: C.ink, size: 14 }, x: 0, xanchor: "left" },
-    xaxis: { range: [-span, span], gridcolor: C.grid, zeroline: true, zerolinecolor: C.muted, zerolinewidth: 1, ticksuffix: " pt", fixedrange: true },
-    yaxis: { automargin: true, tickfont: { color: C.ink, size: 12 }, fixedrange: true }, bargap: 0.35 });
-  Plotly.newPlot(div, [{ type: "bar", x: vals, y: labels, orientation: "h", width: 0.6,
-    marker: { color: vals.map(v => (v >= 0 ? C.home : C.away)), line: { color: C.surface, width: 2 } },
-    text: vals.map(v => (Math.abs(v) >= 0.95 ? sg(v, 1) : sg(v, 2))), textposition: "outside", cliponaxis: false, textfont: { color: C.ink, size: 12 },
-    hovertemplate: "%{y}: %{x:+.2f} pt<extra></extra>" }], lay, PCONF);
-}
-
-function figMatchups(div, mu) {
-  const x = X();
-  const names = mu.rows.map(r => (r.o === 0 ? x.now : x.nextn(r.o)) + r.n).reverse();
-  const groups = [["p_k"], ["p_bb"], ["p_1b"], ["p_2b", "p_3b"], ["p_hr"], ["p_out"]];
-  const lab = JA() ? OUTCOME_JA : OUTCOME_EN;
-  const tr = groups.map((cols, j) => {
-    const v = mu.rows.map(r => 100 * cols.reduce((s, c) => s + (c === "p_2b" || c === "p_3b" ? (r[c] ?? 0) : r[c]), 0)).reverse();
-    return { type: "bar", x: v, y: names, orientation: "h", name: lab[j], marker: { color: OUTCOME_COLORS[j], line: { color: C.surface, width: 2 } },
-      text: v.map(z => (z >= 6 ? z.toFixed(0) : "")), textposition: "inside", insidetextanchor: "middle", textfont: { color: "#ffffff", size: 11 },
-      hovertemplate: "%{y}<br>" + lab[j] + ": %{x:.1f}%<extra></extra>" };
-  });
-  const lay = Object.assign(baseLayout(110 + 46 * names.length), { barmode: "stack", bargap: 0.3,
-    xaxis: { range: [0, 100], ticksuffix: "%", gridcolor: C.grid, zeroline: false, fixedrange: true },
-    yaxis: { automargin: true, tickfont: { color: C.ink, size: 12 }, fixedrange: true },
-    legend: { orientation: "h", y: -0.12, yanchor: "top", x: 0, font: { color: C.ink2, size: 12 }, traceorder: "normal" },
-    margin: { l: 48, r: 16, t: 10, b: 70 } });
-  Plotly.newPlot(div, tr, lay, PCONF);
-}
-
-function figCalls(div, pts, home, away) {
-  const x = X();
-  const rows = pts.slice().reverse(), y = rows.map((_, i) => i), tr = [];
-  rows.forEach((r, i) => {
-    if (r.bg != null && Math.abs(r.bg - r.g) > 1e-9)
-      tr.push({ x: [r.g, r.bg], y: [i, i], mode: "lines", line: { color: C.muted, width: 2 }, hoverinfo: "skip", showlegend: false });
-  });
-  const best = rows.map((r, i) => [r, i]).filter(([r]) => r.bg != null);
-  if (best.length) tr.push({ x: best.map(([r]) => r.bg), y: best.map(([, i]) => i), mode: "markers", name: x.best_name,
-    marker: { size: 12, color: C.surface, line: { color: C.ink2, width: 2 } }, customdata: best.map(([r]) => r.bl || ""),
-    hovertemplate: "%{customdata}: %{x:+.2f} pt<extra></extra>" });
-  for (const [side, name, color] of [["away", away, C.away], ["home", home, C.home]]) {
-    const p = rows.map((r, i) => [r, i]).filter(([r]) => r.side === side);
-    if (!p.length) continue;
-    tr.push({ x: p.map(([r]) => r.g), y: p.map(([, i]) => i), mode: "markers", name, marker: { size: 13, color, line: { color: C.surface, width: 2 } },
-      customdata: p.map(([r]) => r.label), hovertemplate: "%{customdata}: %{x:+.2f} pt<extra></extra>" });
-  }
-  const vals = rows.map(r => r.g).concat(rows.filter(r => r.bg != null).map(r => r.bg));
-  const span = Math.max(...vals.map(Math.abs), 0.5) * 1.25;
-  const lay = Object.assign(baseLayout(Math.max(180, 30 * rows.length + 110)), {
-    margin: { l: 48, r: 16, t: 64, b: 36 },
-    title: { text: `${esc(x.calls_title)}<br><span style='font-size:11px;color:${C.ink2}'>${esc(x.calls_key)}</span>`, font: { color: C.ink, size: 14 }, x: 0, xanchor: "left" },
-    xaxis: { range: [-span, span], gridcolor: C.grid, zeroline: true, zerolinecolor: C.muted, zerolinewidth: 1, ticksuffix: " pt", fixedrange: true },
-    yaxis: { tickvals: y, ticktext: rows.map(r => esc(r.label)), automargin: true, tickfont: { color: C.ink, size: 12 }, showgrid: false, fixedrange: true },
-    legend: { orientation: "h", y: -0.12, x: 0, font: { color: C.ink2 } } });
-  Plotly.newPlot(div, tr, lay, PCONF);
-}
-
-// ---------- look-back: game summary ----------
-function drawSummary(body) {
-  const x = X(), g = S.game, m = g.meta, rows = g.rev;
-  const team = { home: m.home.name, away: m.away.name };
-  const kind = d => (JA() ? (DEC_JA[d] || d) : d.replace(/_/g, " "));
-  if (!rows.length) body.append(el(`<p class="muted">${esc(x.sum_none)}</p>`));
+function drawMoment(box) {
+  const x = X(), g = S.game, n = g.tl.length, k = S.k, t = g.tl[k], mm = g.m[k], opt = mm && mm.opt, mu = mm && mm.mu;
+  const bat = t.h === "b" ? "home" : "away", fld = L.other(bat), sb = L.scoreBefore(g, k), s = L.swing(g, k), [a, b] = swingEnds(g, s), li = g.li[k];
+  const withCalls = g.tl.map((q, j) => [j, q]).filter(([, q]) => q.ndec.length);
+  const end = k + 1 === n && L.winner(g), pit = L.pitcher(t, opt && opt.pit || mu && mu.pit), subbed = t.dec.some(d => d.t === "pitch_change" || d.t === "pinch");
+  const parts = [`<div class="mnav"><button type="button" class="b" id="prev" ${k ? "" : "disabled"}>‹ ${esc(x.prev)}</button><span>${esc(x.step(k + 1, n))}</span><button type="button" class="b" id="next" ${k < n - 1 ? "" : "disabled"}>${esc(x.next)} ›</button></div>
+    <h2 class="mh">${esc(innShort(t.i, t.h))}　${esc(sitText(t))}</h2>
+    <div class="two"><div class="card sit">${diamond(t.r, Math.min(t.o, 3))}<div><p class="sc"><span>${esc(team("away"))} <b>${sb.away}</b></span><span>${esc(team("home"))} <b>${sb.home}</b></span></p>
+      <p>${esc(x.batter)}${JA() ? "：" : ": "}<b>${esc(pname(t.b))}</b>${pit.now ? `<br>${esc(x.pitcher)}${JA() ? "：" : ": "}<b>${esc(pname(pit.now))}</b>${pit.was ? `<br><span class="muted small">${esc(x.relieved(pname(pit.was)))}</span>` : ""}` : ""}</p>
+      <p title="${esc(x.li_note)}">${esc(x.li)}${JA() ? "：" : ": "}<b class="${li >= 1.5 ? "hot" : ""}">${esc(liWord(li))}</b> <span class="muted">${li.toFixed(1)}</span></p></div></div>
+    <div class="card out"><p class="ink2">${esc(x.result)}</p><p class="ev">${esc(eventText(g, k))}</p><p class="mv ${s.side}">${x.scene_wp(esc(team(s.side)), a, b)}</p>
+      ${wpBar(g.wp[k + 1], end)}<p class="muted small" lang="en">${JA() ? `<span lang="ja">${esc(x.record)}</span>: ` : ""}${esc(t.x)}</p></div></div>`];
+  if (t.dec.length) parts.push(`<div class="card calls"><h3>${esc(x.calls)}</h3><ul>${t.dec.map(d => `<li><b>${esc(decName(d.t))}</b> <span lang="en">${esc(d.x)}</span><br><span class="ink2">${esc(rateText(d, who(t, d.t)))}</span></li>`).join("")}</ul></div>`);
+  const noPen = !g.pen[k];
+  if (!opt) parts.push(`<p class="muted small">${esc(x.cannot)}</p>`);
   else {
-    for (const side of ["away", "home"]) {
-      const mine = rows.filter(r => r.s === side), rated = mine.filter(r => r.r);
-      body.append(el(`<p>${esc(x.sum_head(team[side], mine.length, rated.length, rated.filter(r => r.r.agree).length, rated.filter(r => r.r.g > 0).length))}</p>`));
-    }
-    const pts = rows.filter(r => r.r).map(r => {
-      let me = JA() ? r.r.mej : r.r.mee;
-      if (["steal", "bunt", "intentional_walk"].includes(r.t)) me = kind(r.t);
-      return { label: `${innLabel(g.tl[r.k])} ${me}`, side: r.s, g: r.r.g, bg: r.r.bg ?? null, bl: JA() ? r.r.bj : r.r.be_ };
-    });
-    if (pts.length) { const d = el(`<div class="chart card" style="padding:4px"></div>`); body.append(d); figCalls(d, pts, team.home, team.away); }
-    const c = x.sum_cols;
-    const trs = rows.map((r, i) => {
-      const rt = r.r;
-      let model, best = "", gap = "";
-      if (!rt) model = x.not_rated2;
-      else if (r.t === "steal") model = `${sg(rt.g, 2)}（${rt.call === "go" ? x.go : x.hold} ${pc(rt.psu)}/${pc(rt.be)}）`;
-      else {
-        model = sg(rt.g, 2) + (rt.rank ? `（${rt.rank}/${rt.n}）` : "");
-        best = (JA() ? rt.bj : rt.be_) || "";
-        gap = rt.bg != null ? sg(rt.g - rt.bg, 2) : "";
-      }
-      const me = rt && ["pinch", "pitch_change"].includes(r.t) ? (JA() ? rt.mej : rt.mee) : kind(r.t);
-      const up = r.u ? (r.u.same ? x.same : (JA() ? r.u.j : r.u.e)) : "";
-      const cells = [innLabel(g.tl[r.k]), team[r.s], me, model, best, gap, up, r.e ? evName(r.e) : "", r.sw == null ? "" : sg(r.sw, 1), r.x];
-      return `<tr class="click" data-i="${i}">${cells.map((v, j) => `<td data-l="${esc(c[j])}" class="${v === "" || v == null ? "empty" : ""}${j === 9 ? " pbp" : ""}">${esc(v ?? "")}</td>`).join("")}</tr>`;
-    }).join("");
-    const tb = el(`<div class="tablewrap" style="margin-top:8px"><table class="t sum"><tr>${c.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${trs}</table></div>`);
-    tb.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => jump(rows[+tr.dataset.i].k));
-    body.append(tb);
-    body.append(el(`<p class="muted small">${esc(x.sum_pick + " " + x.sum_note)}</p>`));
+    const best = [[bat, opt.off, 1], [fld, opt.def, -1]].map(([sd, rows, sign]) => { const o = L.bestOption(rows, sign); return o ? x.best_for(team(sd), optText(o)[0], sg(sign * 100 * o.d, 1)) : x.best_none(team(sd)); });
+    const col = (sd, rows, sign) => { const r = rows.filter(o => o.k !== "none").map(o => { const [l, sub] = optText(o); return { l, sub, v: sign * 100 * o.d }; }).sort((p, q) => q.v - p.v); return `<div><h3>${esc(x.opt_side(team(sd)))}</h3>${WPCharts.diverge(r)}</div>`; };
+    parts.push(`<details data-k="opt"><summary><b>${esc(x.options)}</b><span>${best.map(esc).join("<br>")}</span></summary>
+      ${noPen && opt.off.length ? `<p class="small">${esc(x.player_wp(team(bat), pc(opt.off[0].w)))}</p>` : ""}<p class="muted small">${esc(x.opt_note)}${subbed ? ` ${esc(x.before_sub)}` : ""}</p>
+      <div class="two">${col(bat, opt.off, 1)}${col(fld, opt.def, -1)}</div></details>`);
   }
-  body.append(el(`<h3>${esc(x.miss_head)}</h3>`));
-  if (!g.miss.length) body.append(el(`<p class="muted small">${esc(x.miss_none)}</p>`));
-  const ml = el(`<div class="miss"></div>`);
-  g.miss.forEach(mr => {
-    const b = el(`<button class="b">${esc(`${momentLabel(g.tl[mr.k])}　${team[mr.s]}：${JA() ? mr.j : mr.en}　${sg(mr.g, 1)} ${JA() ? "ポイント" : "pt"}`)}</button>`);
-    b.onclick = () => jump(mr.k);
-    ml.append(b);
-  });
-  body.append(ml);
-  body.append(el(`<p class="muted small">${esc(x.miss_note)}</p>`));
+  const ahead = r => (r.o === 0 ? x.now : x.nextn(r.o));
+  if (mu) parts.push(`<details data-k="mu"><summary><b>${esc(x.ahead)}</b><span>${esc(x.ahead_sum(pname(mu.rows[0].n), pr(mu.rows[0].p_on_base)))}</span></summary>${subbed ? `<p class="muted small">${esc(x.before_sub)}</p>` : ""}
+    ${WPCharts.stacked(mu.rows.map(r => ({ l: `${pname(r.n)}${JA() ? "（" : " ("}${ahead(r)}${JA() ? "）" : ")"}`, v: [r.p_k, r.p_bb, r.p_1b, (r.p_2b ?? 0) + (r.p_3b ?? 0), r.p_hr, r.p_out].map(v => 100 * v) })), x.out)}</details>`);
+  if (opt && opt.plan && opt.plan.length) parts.push(`<details data-k="plan"><summary><b>${esc(x.plan)}</b><span>${esc(opt.plan.map(p => `${x.inn(p.i)} ${pname(p.rows[0][0])}`).join(JA() ? "、" : ", "))}</span></summary>
+    <p class="muted small">${esc(x.plan_note(team(fld)))}</p><ul class="plan">${opt.plan.map(p => `<li><b>${esc(x.inn(p.i))}</b> ${p.rows.filter(q => q[1] >= .005).map(([nm, v]) => `${esc(pname(nm))} ${pr(v)}`).concat(p.other >= .005 ? [`${esc(x.others)} ${pr(p.other)}`] : []).join(JA() ? "、" : ", ")}</li>`).join("")}</ul></details>`);
+  if (opt) {
+    const tb = (sd, rows, sign) => `<table class="t"><tr>${[x.opt, x.runs_exp, x.score1, x.owp, x.delta(team(sd))].map(h => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map(o => `<tr><td>${esc(optText(o)[0])}</td><td>${o.rm == null ? "–" : o.rm.toFixed(2)}</td><td>${o.ps == null ? "–" : pr(o.ps)}</td><td>${(100 * o.w).toFixed(1)}%</td><td>${sg(sign * 100 * o.d, 2)}</td></tr>`).join("")}</table>`;
+    const mt = mu ? `<table class="t"><tr>${[x.batter, x.on_base, x.k, x.xbh, x.hr].map(h => `<th>${esc(h)}</th>`).join("")}</tr>${mu.rows.map(r => `<tr><td>${esc(pname(r.n))}</td><td>${pr(r.p_on_base)}</td><td>${pr(r.p_k)}</td><td>${pr(r.p_xbh)}</td><td>${(100 * r.p_hr).toFixed(1)}%</td></tr>`).join("")}</table>` : "";
+    parts.push(`<details data-k="num"><summary><b>${esc(x.numbers)}</b></summary><div class="wide">${tb(bat, opt.off, 1)}${tb(fld, opt.def, -1)}${mt}</div>
+      ${[noPen ? x.post_note : x.pen_note, x.records(opt.rec), x.limits].concat(t.dec.some(d => d.t === "pitch_change") ? [x.usage_note] : []).map(p => `<p class="muted small">${esc(p)}</p>`).join("")}</details>`);
+  }
+  if (withCalls.length) parts.push(`<label class="fld">${esc(x.decisions)}<select id="dec"><option value="">${esc(x.pick)}</option>${withCalls.map(([j, q]) => `<option value="${j}" ${j === k ? "selected" : ""}>${esc(`${innShort(q.i, q.h)} ${sitText(q)}${JA() ? "　" : ", "}${pname(q.b)}${JA() ? "　" : ": "}${q.ndec.map(decName).join(JA() ? "・" : ", ")}`)}</option>`).join("")}</select></label>`);
+  const f = document.activeElement && document.activeElement.id;
+  box.innerHTML = parts.join("");
+  remember(box);
+  const step = d => { S.k = k + d; drawMore(); keep(false); };
+  $("#prev").onclick = () => step(-1); $("#next").onclick = () => step(1);
+  if (f && box.querySelector(`#${f}`)) box.querySelector(`#${f}`).focus({ preventScroll: true });
+  const dec = $("#dec"); if (dec) dec.onchange = () => dec.value !== "" && pick(+dec.value);
 }
 
-// ---------- WP calculator ----------
-const CS = { inning: 9, half: 1, outs: 1, r: [1, 0, 0], diff: -1, balls: 0, strikes: 0, sched: 9, xr: true };
-function rowIndex(half, outs, rc, diff, b, s) { return ((((half * 3 + outs) * 8 + rc) * 21 + diff + 10) * 4 + b) * 3 + s; }
+// ---------- look-back: both managers' calls ----------
+function drawSummary(box) {
+  const x = X(), g = S.game, rows = g.rev, parts = [];
+  const call = r => { const q = r.r; return q && ["pinch", "pitch_change"].includes(r.t) ? plain(q.mej, q.mee) : r.t === "steal" && q ? stealText(JA() ? q.mej : q.mee) : decName(r.t); };
+  if (!rows.length) parts.push(`<p class="muted">${esc(x.sum_none)}</p>`);
+  else {
+    parts.push(`<div class="two">${["away", "home"].map(s => {
+      const mine = rows.filter(r => r.s === s), rated = mine.filter(r => r.r);
+      return `<div class="card tot ${s}"><h3>${esc(team(s))}</h3><p>${esc(x.sum_team(mine.length, rated.length))}</p><dl><dt>${esc(x.sum_agree)}</dt><dd>${esc(x.times(rated.filter(r => r.r.agree).length))}</dd><dt>${esc(x.sum_plus)}</dt><dd>${esc(x.times(rated.filter(r => r.r.g >= .05).length))}</dd></dl></div>`;
+    }).join("")}</div><p class="muted small">${esc(x.sum_key)}</p>`);
+    const span = Math.max(.5, ...rows.filter(r => r.r).flatMap(r => [Math.abs(r.r.g), Math.abs(r.r.bg ?? 0)]));
+    parts.push(`<ul class="rev">${rows.map(r => {
+      const t = g.tl[r.k], q = r.r, best = q && r.t !== "steal" ? plain(q.bj, q.be_) : "", small = q ? [] : [r.x];
+      if (best) small.push(`${x.sum_best}${JA() ? "：" : ": "}${q.agree ? x.same : `${best} ${sg(q.bg, 1)}`}`);
+      if (q && r.t === "steal") small.push(x.steal_call(q.call === "go" ? x.go : x.hold, pr(q.psu), pr(q.be)));
+      if (r.u) small.push(`${x.usual}${JA() ? "：" : ": "}${r.u.same ? x.same : plain(r.u.j, r.u.e)}`);
+      if (r.e) { const sw = L.swing(g, r.k), [a, b] = swingEnds(g, sw); small.push(`${x.sum_after}${JA() ? "：" : ": "}${eventText(g, r.k)}${JA() ? "、" : ", "}${team(sw.side)} ${a} → ${b}`); }
+      return `<li><button type="button" data-k="${r.k}"><span class="w">${esc(innShort(t.i, t.h))}<small class="${r.s}">${esc(team(r.s))}</small></span><span class="c"><b>${esc(call(r))}</b><small>${small.map(esc).join("<br>")}</small></span>${q ? `${WPCharts.dots({ g: q.g, bg: q.bg ?? null, side: r.s }, span)}<b class="v">${sg(q.g, 1)}</b>` : `<span class="muted na">${esc(x.not_rated2)}</span>`}</button></li>`;
+    }).join("")}</ul>`);
+  }
+  parts.push(`<h2>${esc(x.miss_head)}</h2>${g.miss.length ? `<p class="muted small">${esc(x.miss_note)}</p><ul class="rev">${g.miss.map(r => {
+    const t = g.tl[r.k], s = JA() ? r.j : r.en, l = /盗|steal/.test(s) ? stealText(s) : optText({ k: "", lj: r.j, le: r.en })[0];
+    return `<li><button type="button" data-k="${r.k}"><span class="w">${esc(innShort(t.i, t.h))}<small class="${r.s}">${esc(team(r.s))}</small></span><span class="c"><b>${esc(l)}</b><small>${esc(sitText(t))}${JA() ? "　" : ", "}${esc(x.batter)} ${esc(pname(t.b))}</small></span><b class="v">${sg(r.g, 1)}</b></button></li>`;
+  }).join("")}</ul>` : `<p class="muted">${esc(x.miss_none)}</p>`}${rows.length ? `<details data-k="sum"><summary><b>${esc(x.how)}</b></summary><p class="muted small">${esc(x.sum_note)}</p><p class="muted small">${esc(x.usage_note)}</p></details>` : ""}`);
+  box.innerHTML = parts.join("");
+  remember(box);
+  box.querySelectorAll(".rev button").forEach(b => b.onclick = () => { pick(+b.dataset.k); $("#more").scrollIntoView({ block: "start" }); });
+}
 
-async function renderCalc() {
-  const x = X();
+// ---------- calculator ----------
+const rowIndex = (half, outs, rc, diff, b, s) => ((((half * 3 + outs) * 8 + rc) * 21 + diff + 10) * 4 + b) * 3 + s;
+async function renderCalc(me) {
+  const x = X(), app = $("#app");
+  if (!app.querySelector("#calcout")) app.innerHTML = `<p class="muted">${esc(x.loading)}</p>`;
   const meta = await getJSON("data/calc/meta.json");
-  const opt = (vals, cur, f = v => v) => vals.map(v => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(f(v))}</option>`).join("");
-  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  const root = el(`<div>
-    <h2>${esc(x.c_title)}</h2><p class="muted small">${esc(x.c_sub(meta.engine.n_pa.toLocaleString()))}</p>
-    <div class="row">
-      <label>${esc(x.inning)}<select id="inning">${opt(range(1, 20), CS.inning)}</select></label>
-      <label>${esc(x.half)}<select id="half">${opt([0, 1], CS.half, v => (v ? x.bot : x.top))}</select></label>
-      <label>${esc(x.outs)}<select id="outs">${opt([0, 1, 2], CS.outs)}</select></label>
-      <label>${esc(x.balls)}<select id="balls">${opt([0, 1, 2, 3], CS.balls)}</select></label>
-      <label>${esc(x.strikes)}<select id="strikes">${opt([0, 1, 2], CS.strikes)}</select></label>
-      <label>${esc(x.sched)}<select id="sched">${opt([9, 7], CS.sched)}</select></label>
-    </div>
-    <div class="row">
-      <label style="flex:1;min-width:240px">${esc(x.diff)}: <b id="diffv">${sg(CS.diff, 0)}</b><input type="range" class="slider" id="diff" min="-10" max="10" value="${CS.diff}"></label>
-    </div>
-    <div class="row checks">
-      <span class="ink2">${esc(x.runners)}:</span>
-      ${["r1", "r2", "r3"].map((r, j) => `<label><input type="checkbox" data-j="${j}" ${CS.r[j] ? "checked" : ""}>${esc(x[r])}</label>`).join("")}
-      <label><input type="checkbox" id="xr" ${CS.xr ? "checked" : ""}>${esc(x.xr)}</label>
-    </div>
-    <div class="row"><span class="ink2 small">${esc(x.presets)}:</span>
-      ${Object.entries(meta.scenarios).map(([k, v]) => `<button class="b" data-preset="${esc(k)}">${esc(JA() ? v.ja : v.en)}</button>`).join("")}</div>
-    <div id="calcout"><p class="muted">${esc(x.loading)}</p></div></div>`);
-  $app().replaceChildren(root);
-  const upd = () => { drawCalc(meta).catch(e => { root.querySelector("#calcout").innerHTML = `<p class="muted">${esc(x.failed)} ${esc(e.message)}</p>`; }); };
-  for (const id of ["inning", "half", "outs", "balls", "strikes", "sched"]) root.querySelector("#" + id).onchange = e => { CS[id] = +e.target.value; upd(); };
-  root.querySelector("#diff").oninput = e => { CS.diff = +e.target.value; root.querySelector("#diffv").textContent = sg(CS.diff, 0); upd(); };
-  root.querySelectorAll("input[data-j]").forEach(c => c.onchange = () => { CS.r[+c.dataset.j] = c.checked ? 1 : 0; upd(); });
-  root.querySelector("#xr").onchange = e => { CS.xr = e.target.checked; upd(); };
-  root.querySelectorAll("button[data-preset]").forEach(b => b.onclick = () => {
-    const s = meta.scenarios[b.dataset.preset].state;
-    Object.assign(CS, { inning: Math.min(20, s.inning), half: s.top_bottom === "top" ? 0 : 1, outs: s.outs, r: s.runners.map(v => (v ? 1 : 0)),
-      diff: Math.max(-10, Math.min(10, s.score_diff)), balls: 0, strikes: 0, sched: s.sched, xr: true });
-    renderCalc();
+  if (me !== turn) return;
+  const range = (a, b, f = v => v) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, f(a + i)]);
+  const pickSeg = (key, vals, names, label) => `<div class="fld"><span>${esc(label)}</span>${seg(`c-${key}`, names, vals.indexOf(CS[key]), label)}</div>`;
+  const diffText = d => (d > 0 ? x.home_leads(d) : d < 0 ? x.away_leads(-d) : x.even_score);
+  const preset = s => { const t = { o: s.outs, r: s.runners.map(Boolean) }; return `${innShort(s.inning, s.top_bottom[0])} ${sitText(t)} ${JA() ? "" : "– "}${diffText(s.score_diff)}`; };
+  const root = el(`<div class="calc"><h1>${esc(x.c_title)}</h1><p class="muted small">${esc(x.c_sub(meta.engine.n_pa.toLocaleString()))}</p>
+    <div class="pre"><span class="ink2 small">${esc(x.presets)}</span>${Object.entries(meta.scenarios).map(([k, v]) => `<button type="button" class="b" data-p="${esc(k)}">${esc(preset(v.state))}</button>`).join("")}</div>
+    <div class="cgrid"><div class="card in">
+      <div class="line"><label class="fld">${esc(x.inning)}<select id="inning">${options(range(1, 20, v => (JA() ? `${v}回` : ord(v))), CS.inning)}</select></label>${pickSeg("half", [0, 1], [x.top, x.bot], x.half)}</div>
+      <label class="fld"><span>${esc(x.diff)}${JA() ? "：" : ": "}<b id="diffv">${esc(diffText(CS.diff))}</b></span><input type="range" id="diff" min="-10" max="10" value="${CS.diff}"></label>
+      <div class="line">${pickSeg("outs", [0, 1, 2], [0, 1, 2], x.outs)}<div class="fld"><span>${esc(x.runners)}</span><span class="seg" id="c-r" role="group" aria-label="${esc(x.runners)}">${x.bases.map((r, j) => `<button type="button" data-i="${j}" class="${CS.r[j] ? "on" : ""}" aria-pressed="${!!CS.r[j]}">${esc(r)}</button>`).join("")}</span></div></div>
+      <div class="line">${pickSeg("balls", [0, 1, 2, 3], [0, 1, 2, 3], x.balls)}${pickSeg("strikes", [0, 1, 2], [0, 1, 2], x.strikes)}</div>
+      <details data-k="cmore"><summary>${esc(x.more)}</summary>${pickSeg("sched", [9, 7], [x.sched_v(9), x.sched_v(7)], x.sched)}<label class="chk"><input type="checkbox" id="xr" ${CS.xr ? "checked" : ""}>${esc(x.xr)}</label></details>
+    </div><div id="calcout"><p class="muted">${esc(x.loading)}</p></div></div></div>`);
+  app.replaceChildren(root);
+  remember(root);
+  const upd = () => { keep(false); drawCalc(meta).catch(e => { console.warn(e); $("#calcout").innerHTML = `<div class="alert">${esc(x.failed)}</div>`; }); };
+  root.querySelector("#inning").onchange = e => { CS.inning = +e.target.value; upd(); };
+  root.querySelector("#diff").oninput = e => { CS.diff = +e.target.value; root.querySelector("#diffv").textContent = diffText(CS.diff); upd(); };
+  root.querySelector("#xr").onchange = e => { CS.xr = e.target.checked ? 1 : 0; upd(); };
+  for (const [key, vals] of [["half", [0, 1]], ["outs", [0, 1, 2]], ["balls", [0, 1, 2, 3]], ["strikes", [0, 1, 2]], ["sched", [9, 7]]])
+    root.querySelectorAll(`#c-${key} button`).forEach((b, i, bs) => b.onclick = () => { CS[key] = vals[i]; bs.forEach(q => { q.classList.toggle("on", q === b); q.setAttribute("aria-pressed", q === b); }); upd(); });
+  root.querySelectorAll("#c-r button").forEach((b, j) => b.onclick = () => { CS.r[j] = CS.r[j] ? 0 : 1; b.classList.toggle("on", !!CS.r[j]); b.setAttribute("aria-pressed", !!CS.r[j]); upd(); });
+  root.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+    const s = meta.scenarios[b.dataset.p].state;
+    Object.assign(CS, { inning: Math.min(20, s.inning), half: s.top_bottom === "top" ? 0 : 1, outs: s.outs, r: s.runners.map(v => (v ? 1 : 0)), diff: Math.max(-10, Math.min(10, s.score_diff)), balls: 0, strikes: 0, sched: s.sched, xr: 1 });
+    render();
   });
-  upd();
+  await drawCalc(meta);
 }
-
 async function drawCalc(meta) {
-  const x = X(), out = document.getElementById("calcout");
-  const file = await getJSON(`data/calc/wp_${CS.sched}_${CS.xr ? 1 : 0}_${CS.inning}.json.gz`);
-  if (!document.getElementById("calcout")) return;
-  const rc = CS.r[0] + 2 * CS.r[1] + 4 * CS.r[2];
-  const row = file.rows[rowIndex(CS.half, CS.outs, rc, CS.diff, CS.balls, CS.strikes)];
-  const [wp, bwp, li, re, ps, over, tac, wi] = row, Sx = file.s;
-  const batTeam = CS.half ? x.home : x.away, teamName = t => (t === 0 ? x.home : x.away);
-  const lead = CS.diff > 0 ? x.home_leads(CS.diff) : CS.diff < 0 ? x.away_leads(-CS.diff) : x.tie;
-  const hot = li >= 1.5;
-  const tacHtml = tac.length ? tac.map(t => {
-    const [ni, team, now, wif, d, be, n, ne, nj] = t;
-    const name = meta.tactics[Sx[ni]] ? (JA() ? meta.tactics[Sx[ni]].ja : meta.tactics[Sx[ni]].en) : Sx[ni];
-    let detail, css = "";
-    if (be != null) detail = be >= 1 ? x.no_breakeven : x.breakeven(be, teamName(team));
-    else { css = d > 0 ? "gain" : "loss"; detail = x.delta_wp(teamName(team), 100 * now, 100 * wif, 100 * d) + (n ? " | " + x.n_obs(n) : ""); }
-    return `<div class="tac ${css}"><b>${esc(name)}</b><br><span>${esc(detail)}</span><br><span class="muted small">${esc(Sx[JA() ? nj : ne])}</span></div>`;
-  }).join("") : `<p class="muted">${esc(x.no_tactics)}</p>`;
-  const wiHtml = wi.map(([oi, hw, bw, d]) => {
-    const o = meta.outcomes[Sx[oi]] || { en: Sx[oi], ja: Sx[oi] };
-    return `<div class="card"><div class="ink2 small">${esc(JA() ? o.ja : o.en)}</div><div style="font-size:1.4rem;font-weight:700">${(100 * bw).toFixed(1)}%</div><div style="color:${d > 0 ? C.home : d < 0 ? C.away : C.muted}">ΔWP ${sg(100 * d, 1)}</div></div>`;
+  const x = X(), key = hash(), file = await getJSON(`data/calc/wp_${CS.sched}_${CS.xr}_${CS.inning}.json.gz`), out = $("#calcout");
+  if (!out || key !== hash()) return;                             // the reader has moved on
+  const [wp, , li, re, ps, over, tac, wi] = file.rows[rowIndex(CS.half, CS.outs, CS.r[0] + 2 * CS.r[1] + 4 * CS.r[2], CS.diff, CS.balls, CS.strikes)], str = file.s;
+  const p1 = v => `${(100 * v).toFixed(1)}%`, side = v => (v ? x.away : x.home), bat = CS.half ? x.home : x.away, bs = CS.half ? 1 : -1;
+  const tacs = tac.map(([ni, tm, now, then, d, be, n]) => {
+    const nm = meta.tactics[str[ni]] || { ja: str[ni], en: str[ni] };
+    const good = be != null ? null : d > 0;
+    return `<li class="${good == null ? "" : good ? "gain" : "loss"}"><b>${esc(JA() ? nm.ja : nm.en)}</b><span>${esc(be != null ? (be >= 1 ? x.no_breakeven : x.breakeven(be)) : x.delta_wp(side(tm), p1(now), p1(then), sg(100 * d, 1)))}${n ? `<small>${esc(x.n_obs(n))}</small>` : ""}</span></li>`;
   }).join("");
-  const half = CS.half ? "bottom" : "top";
-  const re24 = {};
+  const wrows = wi.map(([oi, , bw, d]) => { const o = meta.outcomes[str[oi]] || { ja: str[oi], en: str[oi] }; return { l: JA() ? o.ja : o.en, sub: p1(bw), v: 100 * d }; }).sort((a, b) => b.v - a.v);
+  const half = CS.half ? "bottom" : "top", re24 = {};
   for (const e of meta.re24[half]) (re24[e.runners] = re24[e.runners] || {})[e.outs] = e;
-  const re24Html = `<table class="t"><tr><th>${esc(x.runners)}</th><th>0 out</th><th>1 out</th><th>2 out</th></tr>`
-    + ["---", "1--", "-2-", "12-", "--3", "1-3", "-23", "123"].map(k => `<tr><td>${k}</td>${[0, 1, 2].map(o => `<td>${re24[k][o].expected_runs.toFixed(3)} / ${pc(re24[k][o].p_score)}</td>`).join("")}</tr>`).join("") + "</table>";
-  out.innerHTML = `
-    <div class="grid3">
-      <div class="card"><div class="ink2">${CS.half ? x.bot : x.top} ${CS.inning} | ${CS.outs} ${JA() ? "アウト" : "out"} | ${CS.balls}-${CS.strikes}</div>${diamond(CS.r, CS.outs)}<div><b>${esc(lead)}</b></div></div>
-      <div class="card"><div class="ink2">${esc(x.wp_home)}</div><div class="wpbig">${(100 * wp).toFixed(1)}%</div>
-        <div style="height:10px;background:${C.away};border-radius:5px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${100 * wp}%;background:${C.home}"></div></div>
-        <div class="ink2">${esc(x.both_wp((100 * wp).toFixed(1) + "%", (100 * (1 - wp)).toFixed(1) + "%", batTeam))}</div></div>
-      <div class="card"><div class="li ${hot ? "li-hot" : ""}" style="margin-top:0"><span class="ink2">${esc(x.li_name)}</span> <b>${li.toFixed(2)}</b> <span class="muted">${esc(x.li_words[liLabel(li)])}</span></div>
-        <div class="muted small" style="margin-top:8px">${esc(x.li_desc)}</div><div class="small" style="margin-top:8px">${esc(x.re_now(re, ps))}</div>
-        ${over ? `<p>${esc(x.game_over(CS.sched))}</p>` : ""}</div>
-    </div>
-    <h2>${esc(x.tactical)}</h2>${tacHtml}
-    <h2>${esc(x.whatif)}</h2><p class="muted small">${esc(x.whatif_sub(batTeam))}</p><div class="wi">${wiHtml}</div>
-    <details><summary>${esc(x.re24)}</summary><p class="muted small">${esc(x.re24_sub(CS.half ? x.bot : x.top, batTeam))}</p><div class="tablewrap">${re24Html}</div></details>`;
+  const rn = k => { const on = [0, 1, 2].filter(j => k[j] !== "-"); return !on.length ? x.no_runner : on.length === 3 ? x.full : JA() ? on.map(j => "一二三"[j]).join("") + "塁" : on.map(j => x.bases[j]).join(", "); };
+  out.innerHTML = `<div class="card"><div class="cwp"><div>${diamond(CS.r, CS.outs)}</div><div><p class="ink2">${esc(x.batting(bat))}</p><p class="big"><span class="home">${esc(x.home_wp)} <b>${p1(wp)}</b></span><span class="away">${esc(x.away_wp)} <b>${p1(1 - wp)}</b></span></p>
+      <div class="bar2"><i style="width:${(100 * wp).toFixed(2)}%"></i></div></div></div>
+      ${over ? `<p>${esc(x.game_over)}</p>` : `<p title="${esc(x.li_note)}">${esc(x.li)}${JA() ? "：" : ": "}<b class="${li >= 1.5 ? "hot" : ""}">${esc(liWord(li))}</b> <span class="muted">${li.toFixed(2)}</span><br>${esc(x.re_now(re, pr(ps)))}</p>`}</div>
+    ${over ? "" : `<h2>${esc(x.tactical)}</h2>${tacs ? `<ul class="tac">${tacs}</ul>` : `<p class="muted">${esc(x.no_tactics)}</p>`}
+    ${wrows.length ? `<h2>${esc(x.whatif)}</h2><p class="muted small">${esc(x.whatif_sub(bat))}</p><div class="card">${WPCharts.diverge(wrows)}</div>` : ""}`}
+    <details data-k="re24"><summary><b>${esc(x.re24)}</b></summary><p class="muted small">${esc(x.re24_sub(CS.half ? x.bot : x.top))}</p><div class="wide"><table class="t"><tr><th>${esc(x.runners)}</th>${[0, 1, 2].map(o => `<th>${esc(x.out_n(o))}</th>`).join("")}</tr>${["---", "1--", "-2-", "--3", "12-", "1-3", "-23", "123"].map(k => `<tr><td>${esc(rn(k))}</td>${[0, 1, 2].map(o => `<td>${re24[k][o].expected_runs.toFixed(2)} <span class="muted">${pr(re24[k][o].p_score)}</span></td>`).join("")}</tr>`).join("")}</table></div></details>`;
+  remember(out);
 }
 
-// ---------- boot ----------
+// ---------- start ----------
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => {
   LANG = b.dataset.lang;
   try { localStorage.setItem("wp_lang", LANG); } catch (e) { /* storage blocked */ }
   render();
 });
-window.addEventListener("hashchange", () => {
-  const before = [S.view, S.pk, S.k, S.gview].join();
-  readHash();
-  if ([S.view, S.pk, S.k, S.gview].join() !== before) render();
-});
+const moved = () => { if (location.hash !== hash()) { readHash(); render(); } };
+window.addEventListener("popstate", moved);
+window.addEventListener("hashchange", moved);
 readHash();
 render();

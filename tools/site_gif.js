@@ -1,21 +1,16 @@
-// Frames for docs/images/site_review.gif: opens the public site, taps each key-moment button, then the game summary.
-// node tools/site_gif.js <dir>; then PIL: resize to 900 px wide, 128 colours, 1.6 s per frame, last frame 4 s.
+// Pictures of the site for the README: node tools/site_gif.js <dir> [url]; then python tools/site_gif.py <dir>.
 const { chromium } = require('playwright');
 (async () => {
-  const out = process.argv[2];
+  const out = process.argv[2], U = (process.argv[3] || 'https://yasumorishima.github.io/mlb-win-probability/') + '#review/776147';
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 1280, height: 1140 }, deviceScaleFactor: 1 });
-  const base = 'https://yasumorishima.github.io/mlb-win-probability/';
-  await p.goto(base + '#review'); await p.waitForSelector('.wpbig', { timeout: 30000 }); await p.waitForTimeout(2000);
-  let i = 0;
-  await p.screenshot({ path: `${out}/f${i++}.png` });
-  const n = (await p.$$('.keys button')).length;
-  for (let k = 0; k < n; k++) {
-    await p.click(`.keys button >> nth=${k}`); await p.waitForTimeout(1800);
-    await p.screenshot({ path: `${out}/f${i++}.png` });
-  }
-  await p.click('#gamebox .seg button >> nth=1'); await p.waitForTimeout(2000);
-  await p.screenshot({ path: `${out}/f${i++}.png` });
-  console.log('frames', i, await p.evaluate(() => location.hash));
+  const p = await b.newPage({ viewport: { width: 1000, height: 800 }, deviceScaleFactor: 2 });
+  await p.goto(U); await p.waitForSelector('#more > *'); await p.screenshot({ path: `${out}/f0.png` });
+  await p.click('.scenes button >> nth=1'); await p.waitForTimeout(900); await p.screenshot({ path: `${out}/f1.png` });
+  await p.click('details[data-k=opt] summary'); await p.evaluate(() => document.querySelector('details[data-k=opt]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/f2.png` });
+  await p.click('#tab button >> nth=1'); await p.evaluate(() => document.querySelector('.tabs').scrollIntoView()); await p.screenshot({ path: `${out}/f3.png` });
+  const f = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await f.goto(U); await f.waitForSelector('#more > *'); await f.screenshot({ path: `${out}/p0.png` });
+  await f.click('.scenes button >> nth=1'); await f.waitForTimeout(900); await f.screenshot({ path: `${out}/p1.png` });
+  await f.click('#tab button >> nth=1'); await f.evaluate(() => document.querySelector('.tabs').scrollIntoView()); await f.screenshot({ path: `${out}/p2.png` });
   await b.close();
 })();
