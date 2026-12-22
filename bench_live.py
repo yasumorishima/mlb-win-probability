@@ -218,10 +218,11 @@ def bench_options(feed: dict, max_pinch: int = MAX_PINCH, max_relief: int = MAX_
         o["kind"] = kind
         if kind.startswith("steal_"):
             who = nm.get(int(pid), "") if pid not in ("", "None") else ""
+            who_ja, who_en = (who, who) if who else ("二塁走者", "runner on 2nd")   # the extra-innings runner has no name in the feed
             base = "二盗" if kind == "steal_2b" else "三盗"
-            o["label_ja"] = (f"{base}（{who} 成功見込み {o['p_success']:.0%} / 必要 {o['breakeven']:.0%}）"
+            o["label_ja"] = (f"{base}（{who_ja} 成功見込み {o['p_success']:.0%} / 必要 {o['breakeven']:.0%}）"
                              f"→ {'走れ' if o['go'] else '走るな'}")
-            o["label_en"] = (f"steal {kind[-2:]} ({who} est. {o['p_success']:.0%} / needed {o['breakeven']:.0%}) "
+            o["label_en"] = (f"steal {kind[-2:]} ({who_en} est. {o['p_success']:.0%} / needed {o['breakeven']:.0%}) "
                              f"-> {'go' if o['go'] else 'hold'}")
             o["kind"] = "steal"
             continue
