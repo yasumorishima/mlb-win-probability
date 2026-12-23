@@ -66,12 +66,13 @@ var Feed = (() => {
       const r = runners(a, on), gone = r.filter(x => x[2] === 0).length, s = [a.result.awayScore, a.result.homeScore], end = ev.length ? ev[ev.length - 1] : null;
       // the last pitch has no track: nothing is thrown, the result is told only
       const blind = !!(end && end.isPitch && (!ps.length || !pitch(end, [0, 0])));
-      p[a.about.atBatIndex] = { i: a.about.inning, b: a.about.isTopInning ? 0 : 1, o: Math.max(0, a.count.outs - gone), bt: a.matchup.batter.id, p: a.matchup.pitcher.id, bs: a.matchup.batSide.code, ph: a.matchup.pitchHand.code, e: a.result.eventType || "", s, s0: score, r, ps, h, lost, blind };
+      p[a.about.atBatIndex] = { i: a.about.inning, b: a.about.isTopInning ? 0 : 1, o: Math.max(0, a.count.outs - gone), bt: a.matchup.batter.id, p: a.matchup.pitcher.id, bs: a.matchup.batSide.code, ph: a.matchup.pitchHand.code, e: a.result.eventType || "", s, s0: score, r, ps, h, lost, blind, ...(/inside-the-park/i.test(a.result.description || "") ? { ip: 1 } : {}) };
       score = s;
     }
     return { f: field(feed), p, n };
   }
-  async function get(pk) { const r = await fetch(URL(pk)); if (!r.ok) throw new Error(`game ${pk}: HTTP ${r.status}`); return read(await r.json()); }
+  /* The same with the ballpark the game was played in (parks.js); the roof as the game's weather says. */
+  async function get(pk) { const r = await fetch(URL(pk)); if (!r.ok) throw new Error(`game ${pk}: HTTP ${r.status}`); const j = await r.json(), d = read(j), g = j.gameData, w = (g.weather || {}).condition || "", f = await Parks.get((g.venue || {}).id, Number((g.game || {}).season) || 9999, /dome|roof closed/i.test(w)); if (f) d.f = f; return d; }
   return { get, read };
 })();
 if (typeof module !== "undefined") module.exports = Feed;

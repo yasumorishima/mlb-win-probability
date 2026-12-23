@@ -99,6 +99,11 @@ def test_plays_of_the_3d_view():
     assert r.returncode == 0, r.stderr
 
 
+def test_ballparks():
+    r = subprocess.run(["node", str(ROOT / "tests/site_park_check.js")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
 def test_scenes_of_the_first_page(tmp_path):
     from site_build import scenes
     rows = json.loads((ROOT / "site_build/scenes.json").read_text(encoding="utf-8"))

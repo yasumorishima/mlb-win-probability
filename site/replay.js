@@ -31,7 +31,7 @@ export function mount(host, o) {
   function caption() {
     const n = S.now, p = n.s && n.s.p, scored = pl.s0.join() !== pl.s.join(), k = !S.ps.length ? "e" : S.t < S.lead - 0.35 && !n.over ? "a" : n.live ? (n.over || n.u > S.F.T * 0.55 ? "e" : "d") : n.crossed && n.n < S.seg.length - 1 ? `c${n.n}` : `b${n.n}${n.thrown ? 1 : 0}`;
     if (k === capKey) return; capKey = k; const c = p && COLORS[p[0]];
-    cap.innerHTML = k === "a" ? `<b>${esc(st.when)}　${esc(st.bases)}</b><span>${esc(st.chance)}</span>` : k === "d" ? `<b class="res">${esc(st.result)}</b><span>${esc(st.ball)}</span>` : k === "e" ? `<b class="res">${esc(st.result)}</b>${scored ? `<strong>${esc(st.score)}</strong>` : ""}${n.over ? `<small>${esc(st.term)}</small>` : `<span>${esc(st.ball)}</span>`}` : k[0] === "c" ? `<b>${esc(st.call(p))}</b><span>${esc(st.pitch(p))}</span>` : n.thrown ? `<b><i class="dot" style="background:${c}"></i>${esc(st.pitch(p))}</b>` : `<span>${esc(st.duel)}</span>`;
+    cap.innerHTML = k === "a" ? `<b>${esc(st.when)}　${esc(st.bases)}</b><span>${esc(st.chance)}</span>${o.field.n ? `<small class="at">📍 ${esc(x.ja ? o.field.ja : o.field.n)}</small>` : ""}` : k === "d" ? `<b class="res">${esc(st.result)}</b><span>${esc(st.ball)}</span>` : k === "e" ? `<b class="res">${esc(st.result)}</b>${scored ? `<strong>${esc(st.score)}</strong>` : ""}${n.over ? `<small>${esc(st.term)}</small>` : `<span>${esc(st.ball)}</span>`}` : k[0] === "c" ? `<b>${esc(st.call(p))}</b><span>${esc(st.pitch(p))}</span>` : n.thrown ? `<b><i class="dot" style="background:${c}"></i>${esc(st.pitch(p))}</b>` : `<span>${esc(st.duel)}</span>`;
   }
   function label() {
     const n = S.now, wide = S.t < S.lead - 0.35 || n.live, out = [];

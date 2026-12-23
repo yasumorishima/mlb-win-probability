@@ -46,7 +46,7 @@ var Story = (() => {
       grounded_into_double_play: () => `${who} grounds into a double play.`, double_play: () => `${who} hits into a double play.`, sac_fly: () => `${who} hits a sacrifice fly to ${at}.`, sac_bunt: () => `${who} moves the runner with a bunt.`,
       field_error: () => `${who} reaches on an error.`, fielders_choice: () => `${who} reaches while the defense goes after another runner.`, fielders_choice_out: () => `${who} reaches; another runner is out.`, catcher_interf: () => `${who} reaches on catcher interference.`,
     };
-    if (h && h[5] === "ground_ball" && pl.e === "home_run") return ja ? `${who}、ランニングホームラン！` : `${who} hits an inside-the-park home run!`;
+    if (h && pl.e === "home_run" && Play.inside(pl)) return ja ? `${who}、ランニングホームラン！` : `${who} hits an inside-the-park home run!`;
     const f = (ja ? J : E)[pl.e]; if (f) return f();
     // the plate appearance ended with something else than the batter's result (a runner caught, a wild pitch ...)
     const r = pl.r.find(q => q[1] && q[2] === 0), w = Object.keys(RUN).find(k => pl.e.startsWith(k));
@@ -68,7 +68,7 @@ var Story = (() => {
       chance: ja ? `${n.team}の攻撃。${d === 0 ? (a || b ? `${a}対${b}の同点。` : "まだ0対0。") : d < 0 ? `${a}対${b}、${-d}点を追いかけています。` : `${a}対${b}、${d}点リード。`}` : `${n.team} at bat, ${d === 0 ? `tied ${a}-${b}` : d < 0 ? `behind ${a}-${b}` : `ahead ${a}-${b}`}.`,
       duel: ja ? `投げるのは${n.player(pl.p)}、打つのは${n.player(pl.bt)}` : `${n.player(pl.p)} pitches to ${n.player(pl.bt)}`,
       pitch: p => `${n.pitchName(p[0])} ${ja ? `時速${kmh(p[1])}km` : `${p[1].toFixed(0)} mph`}`, call: p => call(p[13], ja),
-      result: result(pl, n), score: score(pl, n), term: (TERM[pl.e] || ["", ""])[i], runs: r,
+      result: result(pl, n), score: score(pl, n), term: (h && pl.e === "home_run" && Play.inside(pl) ? ["ランニングホームラン＝打球が球場の中にあるうちに、打者がホームまで走りきること。", "Inside-the-park home run: the batter runs all the way home while the ball is still in play."] : TERM[pl.e] || ["", ""])[i], runs: r,
       ball: h && h[0] != null ? (ja ? `打球の速さ 時速${kmh(h[0])}km${h[2] && ["fly_ball", "line_drive"].includes(h[5]) ? `・飛んだ距離 ${m(h[2])}m` : ""}` : `${h[0].toFixed(0)} mph off the bat${h[2] && ["fly_ball", "line_drive"].includes(h[5]) ? `, ${Math.round(h[2])} ft` : ""}`) : "",
     };
   }

@@ -1,5 +1,5 @@
 // Drives every control of the site in Chromium (not run by CI; needs the data of the public site or a local copy).
-// NODE_PATH=$(npm root -g) node tests/site_browser_check.js [url] [home|game|find|other]   default: https://yasumorishima.github.io/mlb-win-probability/ and all parts
+// NODE_PATH=$(npm root -g) node tests/site_browser_check.js [url] [home|game|find|other|parks]   default: https://yasumorishima.github.io/mlb-win-probability/ and all parts
 const { chromium } = require('playwright'); const U = process.argv[2] || 'https://yasumorishima.github.io/mlb-win-probability/', PART = process.argv[3];
 let bad = 0, n = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('NG', m); } };
 const R3 = '#auto:not([hidden])';                                 // the 3D player of a game page is ready
@@ -77,6 +77,20 @@ const R3 = '#auto:not([hidden])';                                 // the 3D play
       for (const [h, s] of [['#home', '#stage canvas'], ['#review/776147/70', R3], ['#review/776147/70/s', R3], ['#calc', '.big']]) { await f.open(h, s); await f.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); ok(await f.wide(), 'phone width ' + h); }
       await f.open('#review/776147'); await f.tap('.plays button >> nth=1'); await f.waitForTimeout(900); ok(await f.evaluate(() => { const r = document.querySelector('.view').getBoundingClientRect(); return r.top > -5 && r.top < 80; }), 'tap goes to the 3D'); await f.tap('.mk >> nth=1'); ok((await f.T('#now')).includes('10回表'), 'tap');
       ok(await f.evaluate(() => { const a = document.querySelector('.sb').getBoundingClientRect(), b = document.querySelector('.bd').getBoundingClientRect(); return a.right <= b.left && a.width > 120 && document.querySelector('.bso').scrollWidth <= document.querySelector('.bso').clientWidth; }), 'boxes apart on a phone');
+    },
+    // every ballpark is drawn, roof open and closed, now and before its fence was moved; a game is played in its own one
+    async parks() {
+      const p = await page(); await p.open('', '#stage canvas'); const ids = require('fs').readdirSync(require('path').join(__dirname, '..', 'site', 'parks')).map(f => parseInt(f, 10));
+      ok(ids.length === 42, 'ballparks ' + ids.length);
+      const got = await p.evaluate(async ids => {
+        const S = (await import('./replay.js')).debug(), out = []; S.after = null;
+        for (const i of ids) for (const [y, shut] of [[2026, false], [2026, true], [2022, false]]) { const f = await Parks.get(i, y, shut); try { S.build(f); S.draw(1); let bad = 0; S.park.traverse(o => { const a = o.geometry && o.geometry.attributes.position; if (a && !a.array.every(Number.isFinite)) bad++; }); out.push([f.n, y, shut, S.r.info.render.triangles, bad, !!S.ceiling]); } catch (e) { out.push([i, y, shut, 0, e.message]); } }
+        return out;
+      }, ids);
+      for (const [nm, y, shut, tri, broken, roof] of got) ok(tri > 2500 && broken === 0, `${nm} ${y} ${shut ? 'closed' : 'open'}: ${tri} ${broken}`);
+      const roofs = new Set(got.filter(g => g[2] && g[5]).map(g => g[0])); ok(['Chase Field', 'Rogers Centre', 'Tropicana Field', 'Tokyo Dome', 'Daikin Park', 'loanDepot park', 'American Family Field', 'Globe Life Field'].every(k => roofs.has(k)) && !roofs.has('Fenway Park') && !roofs.has('Wrigley Field'), 'roofs ' + [...roofs]);
+      const f = await page(); await f.open('#review/776147'); ok((await f.evaluate(async () => (await import('./replay.js')).debug().f.id)) === 5, 'game in its ballpark'); await f.click('.plays button >> nth=1'); await f.waitForTimeout(400); ok((await f.T('.cap')).includes('プログレッシブ・フィールド'), 'name of the ballpark');
+      const g = await page(); g.hush(); await g.route('**/parks/*.json', r => r.abort()); await g.open('#review/776147'); await g.click('.plays button >> nth=1'); await g.waitForTimeout(600); ok((await g.T('.cap')).length > 5 && await g.evaluate(async () => (await import('./replay.js')).debug().f.length) === 5, 'plays without the ballpark file');
     },
   };
   for (const [k, run] of Object.entries(parts)) if (!PART || PART === k) { const t = Date.now(); await run(); console.log(k, n, 'checks,', bad, 'bad,', Math.round((Date.now() - t) / 1000), 's'); }
