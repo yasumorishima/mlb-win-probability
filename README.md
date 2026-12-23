@@ -6,7 +6,7 @@
 
 ![3D の球場で打球と走者が動き、右上の勝率が 29% から 100% に変わる（2024 年ワールドシリーズ第 1 戦、フリーマンのサヨナラ満塁本塁打）](docs/images/site_review.gif)
 
-- **[公開サイトを開く](https://yasumorishima.github.io/mlb-win-probability/)**（無料・登録不要・日本語／English）
+- **[公開サイトを開く](https://yasumorishima.github.io/mlb-win-probability/)**（無料・登録不要・日本語／English・ライト／ダーク切り替え）
 - **できること**
   - 逆転の瞬間を集めた 12 の名場面を、押すだけで 3D で見る
   - 2022〜2026 年の全試合から、日付かチームで試合を選ぶ。大事な場面だけを続けて見ることも、全部の打席を見ることもできる

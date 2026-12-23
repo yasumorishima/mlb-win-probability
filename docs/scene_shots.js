@@ -1,11 +1,11 @@
 /* Pictures of the plays on the first page, drawn by the site's own 3D view:
- * NODE_PATH=$(npm root -g) node docs/scene_shots.js <url of a built site>   -> site/shots/<pk>-<k>.jpg */
+ * NODE_PATH=$(npm root -g) node docs/scene_shots.js <url of a built site> [day]   -> site/shots/[day/]<pk>-<k>.jpg */
 "use strict";
-const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), out = path.join(__dirname, "..", "site", "shots");
+const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), out = path.join(__dirname, "..", "site", "shots", process.argv[3] === "day" ? "day" : "");
 (async () => {
   const U = process.argv[2], b = await chromium.launch(), D = await (await fetch(U + "data/scenes.json")).json(); fs.mkdirSync(out, { recursive: true });
   const work = D.slice(), one = async () => {
-    const p = await b.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    const p = await b.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", colorScheme: process.argv[3] === "day" ? "light" : "dark" });
     for (let s; (s = work.shift());) {
       await p.goto(`${U}?${s.pk}-${s.k}#review/${s.pk}/${s.k}`); await p.waitForSelector("#auto:not([hidden])", { timeout: 60000 });
       const url = await p.evaluate(async () => {

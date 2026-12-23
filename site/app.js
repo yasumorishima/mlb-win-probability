@@ -6,6 +6,8 @@
 "use strict";
 const { esc, sg } = WPCharts, L = WPLogic;
 let LANG = "JA";
+const shotAt = f => `shots/${document.documentElement.dataset.theme === "light" ? "day/" : ""}${f}.jpg`; // the pictures follow the page: day game on the light one
+addEventListener("themechange", () => document.querySelectorAll('img[src^="shots/"]').forEach(i => { i.src = shotAt(i.getAttribute("src").split("/").pop().replace(".jpg", "")); }));
 try { LANG = localStorage.getItem("wp_lang") === "EN" ? "EN" : "JA"; } catch (e) { /* storage blocked */ }
 const JA = () => LANG === "JA", X = () => TXT[LANG];
 const $ = s => document.querySelector(s);
@@ -143,7 +145,7 @@ async function renderHome(me) {
   const [sc, meta] = await Promise.all([getJSON("data/scenes.json"), getJSON("data/index/seasons.json")]), idx = await getJSON(`data/index/${meta.seasons[0]}.json`);
   if (me !== turn) return;
   const teams = new Map(); for (const g of idx) { teams.set(g.hid, g.hn); teams.set(g.aid, g.an); }
-  const n = Object.values(meta.games).reduce((a, b) => a + b, 0), hero = sc[0], shot = s => `shots/${s.pk}-${s.k}.jpg`, href = s => `#review/${s.pk}/${s.k}`, tm = s => tname(s[s.side].id, s[s.side].name);
+  const n = Object.values(meta.games).reduce((a, b) => a + b, 0), hero = sc[0], shot = s => shotAt(`${s.pk}-${s.k}`), href = s => `#review/${s.pk}/${s.k}`, tm = s => tname(s[s.side].id, s[s.side].name);
   const wp = s => ({ side: s.side, from: s.from, to: s.to, a: pc(s.from), b: pc(s.to, s.end) });
   app.replaceChildren(el(`<div class="home">
     <section class="hero"><p class="kick">${esc(x.hero_k)}</p><h1>${esc(x.hero_h)}</h1><p class="lead">${esc(x.hero_p)}</p>
