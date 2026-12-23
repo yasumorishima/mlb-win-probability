@@ -1,5 +1,6 @@
 """The look-back's conclusions (site/logic.js, run in Node): the scenes that decided a game, the winner's lowest
 point and the runs of a play, recomputed here from the same per-game JSON. Needs node."""
+import gzip
 import json
 import re
 import shutil
@@ -86,6 +87,41 @@ def test_pitcher_after_a_change(got):
     assert got["pitcher"] == [{"now": "A B", "was": None}, {"now": "Jose Corniell", "was": "Luis Curvelo"}, {"now": "E F", "was": "A B"}]
 
 
+def test_plays_worth_watching(games, got):
+    for name, g in games.items():
+        want = [k for k in range(len(g["tl"])) if abs(g["wp"][k + 1] - g["wp"][k]) >= .1 or k in {s["k"] for s in got[name]["scenes"]}
+                or any(got[name]["runs"][k].values())]
+        assert got[name]["moments"] == want, name
+
+
+def test_plays_of_the_3d_view():
+    r = subprocess.run(["node", str(ROOT / "tests/site_feed_check.js")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_scenes_of_the_first_page(tmp_path):
+    from site_build import scenes
+    rows = json.loads((ROOT / "site_build/scenes.json").read_text(encoding="utf-8"))
+    assert len({(r["pk"], r["k"]) for r in rows}) == len(rows) == 12
+    for r in rows:
+        assert (ROOT / f"site/shots/{r['pk']}-{r['k']}.jpg").stat().st_size > 10_000
+    g = small([.5, .4, .1, .3, .35, .3, 1.0], 3, 2)
+    for k, t in enumerate(g["tl"]):
+        t["ab"] = k + 1
+    g["meta"].update(date="2025-01-01", away={"id": 1}, home={"id": 2})
+    (tmp_path / "games/2025").mkdir(parents=True)
+    f, src = tmp_path / "games/2025/7.json.gz", tmp_path / "s.json"
+    f.write_bytes(gzip.compress(json.dumps(g).encode()))
+    one = dict(pk=7, k=1, ja="a", en="b", ja2="c", en2="d")
+    src.write_text(json.dumps([one, {**one, "k": 5, "top": True}]))
+    a, b = scenes.build(tmp_path, src)
+    assert (a["side"], round(a["from"], 6), round(a["to"], 6), a["end"], a["ab"]) == ("away", .6, .9, False, 2)
+    assert (b["side"], b["from"], b["to"], b["end"], b["season"]) == ("home", .3, 1.0, True, 2025)
+    src.write_text(json.dumps([{**one, "top": True}]))     # another play moved more: the title would be false
+    with pytest.raises(SystemExit):
+        scenes.build(tmp_path, src)
+
+
 def test_texts_exist_in_both_languages():
     code = "const m={};new Function('m',require('fs').readFileSync('site/text.js','utf8')+';Object.assign(m,{TXT,TEAM_JA})')(m);" \
            "console.log(JSON.stringify([Object.keys(m.TXT.JA).sort(),Object.keys(m.TXT.EN).sort(),Object.keys(m.TEAM_JA).length]))"
@@ -93,4 +129,4 @@ def test_texts_exist_in_both_languages():
     assert ja == en and teams == 30
     used = set(re.findall(r"\bx\.([a-z_0-9]+)", (ROOT / "site/app.js").read_text()))
     assert used - set(ja) - {"x", "y"} == set()
-    assert set(ja) - used - set(re.findall(r"X\(\)\.([a-z_0-9]+)", (ROOT / "site/app.js").read_text())) - {"nav_review", "nav_calc"} == set()
+    assert set(ja) - used - set(re.findall(r"X\(\)\.([a-z_0-9]+)", (ROOT / "site/app.js").read_text())) - {"nav_home", "nav_review", "nav_calc"} == set()

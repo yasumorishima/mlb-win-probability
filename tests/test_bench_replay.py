@@ -198,3 +198,21 @@ def test_call_after_an_earlier_substitution_in_the_same_plate_appearance():
     pc = next(d for d in tl[K_PC]["decisions"] if d["type"] == "pitch_change")
     m2, _, _ = R.moment_at(feed, K_PC, upto_event=pc["idx"])
     assert m2.pitcher == F.SP[1]                                     # the change itself: decided before it happened
+
+
+def test_wp_is_final_only_when_the_game_is_over():
+    """Behind after the top half of the last inning is not over (the home team still bats); ahead is."""
+    import copy
+    import bench_viz as V
+    for home_runs, final in ((0, False), (2, True)):
+        f = copy.deepcopy(FEED)
+        plays = f["liveData"]["plays"]["allPlays"]
+        n = max(p["about"]["inning"] for p in plays)
+        end = max(k for k, p in enumerate(plays) if p["about"]["isTopInning"] and p["about"]["inning"] == n)
+        del plays[end + 1:]
+        for p in plays:
+            p["result"]["awayScore"], p["result"]["homeScore"] = 1, home_runs
+        f["liveData"]["linescore"]["scheduledInnings"] = n
+        f["gameData"]["game"]["type"] = "W"                    # no runner is placed, no team layer
+        w = V.wp_series(f)[-1]["wp"]
+        assert (w == 1.0) if final else 0.02 < w < 0.4, (home_runs, w)

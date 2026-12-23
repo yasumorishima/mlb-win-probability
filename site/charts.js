@@ -59,13 +59,7 @@
     let w = box.clientWidth;
     const ro = new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== w) { w = box.clientWidth; draw(); } });
     ro.observe(box);
-    return { select: cur, play() { // redraw the line from left to right
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const l = holder.querySelector(".ln"), len = l.getTotalLength();
-      const ps = [...holder.querySelectorAll(".fh,.fa,.mk,.cur")];
-      ps.forEach(p => p.animate([{ opacity: 0 }, { opacity: 0, offset: .8 }, { opacity: 1 }], { duration: 3500 }));
-      l.animate([{ strokeDasharray: `0 ${len}` }, { strokeDasharray: `${len} 0` }], { duration: 3000 });
-    } };
+    return { select: cur };
   }
 
   /* Bars left (loss) and right (gain) of zero. rows: [{l, v, sub}] in points, best first. */
@@ -85,5 +79,14 @@
     const p = v => (50 + 46 * v / span).toFixed(2), a = Math.min(r.g, r.bg ?? r.g), b = Math.max(r.g, r.bg ?? r.g);
     return `<span class="dt"><i class="z"></i>${b > a ? `<i class="j" style="left:${p(a)}%;width:${(p(b) - p(a)).toFixed(2)}%"></i>` : ""}${r.bg != null ? `<i class="best" style="left:${p(r.bg)}%"></i>` : ""}<i class="me ${r.side}" style="left:${p(r.g)}%"></i></span>`;
   }
-  root.WPCharts = { esc, sg, wpLine, diverge, stacked, dots };
+  /* Where a ball went, small (the 3D player needs it, too, when a device has no WebGL). */
+  function mini(pl, f) {
+    const P = Play, S = 100, k = 0.215, X = x => S / 2 + x * k, Y = y => 92 - y * k, d = [];
+    for (let a = -45; a <= 45; a += 5) { const r = P.fence(f, a * Math.PI / 180), t = a * Math.PI / 180; d.push(`${X(r * Math.sin(t)).toFixed(1)} ${Y(r * Math.cos(t)).toFixed(1)}`); }
+    const b = pl.h && P.ball(pl, f), e = b && b.pts[b.pts.length - 1], hit = ["single", "double", "triple", "home_run"].includes(pl.e), c = pl.e === "home_run" ? "m3" : hit ? "m1" : "m0", hop = b ? Math.min(26, b.peak * 0.16) : 0, q = b && [(X(0) + X(e[1])) / 2, (Y(0) + Y(e[2])) / 2 - hop];
+    const sign = !b && (pl.e.startsWith("strikeout") ? "K" : "→");
+    return `<svg class="mini" viewBox="0 0 ${S} ${S}" aria-hidden="true"><path class="grass" d="M${X(0)} ${Y(0)}L${d.join("L")}Z"/><path class="inf" d="M${X(0)} ${Y(0)}L${X(63.6)} ${Y(63.6)}L${X(0)} ${Y(127.3)}L${X(-63.6)} ${Y(63.6)}Z"/>${b ? `<path class="fly ${c}" d="M${X(0)} ${Y(0)}Q${q[0].toFixed(1)} ${q[1].toFixed(1)} ${X(e[1]).toFixed(1)} ${Y(e[2]).toFixed(1)}"/><circle class="${c}" cx="${X(e[1]).toFixed(1)}" cy="${Y(e[2]).toFixed(1)}" r="4.5"/>` : `<text x="50" y="58" text-anchor="middle">${sign}</text>`}</svg>`;
+  }
+  root.Charts = { esc, mini };                                    // the names replay.js uses
+  root.WPCharts = { mini, esc, sg, wpLine, diverge, stacked, dots };
 })(window);
