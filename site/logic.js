@@ -51,7 +51,9 @@
     for (const o of rows) if (o.k !== "none" && sign * o.d > 0 && (!b || sign * o.d > sign * b.d)) b = o;
     return b;
   }
-  const api = { other, wpOf, winner, swing, scenes, story, pct, scoreBefore, runs, halves, pitcher, bestOption };
+  // the plays worth watching: every run, and every swing of `min` or more
+  const moments = (g, min = 0.1) => { const top = new Set(scenes(g).map(s => s.k)); return g.tl.map((_, k) => k).filter(k => { const r = runs(g, k); return top.has(k) || r.home + r.away > 0 || swing(g, k).size >= min; }); };
+  const api = { moments, other, wpOf, winner, swing, scenes, story, pct, scoreBefore, runs, halves, pitcher, bestOption };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WPLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

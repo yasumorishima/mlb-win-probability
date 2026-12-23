@@ -1,7 +1,7 @@
 """
 Merge the per-part indexes into site_out/index/<season>.json (games newest
 first) and site_out/index/seasons.json; fail when any season lost more than
-`--max-failed` games (a feed that cannot be fetched or parsed).
+`--max-failed` games (a feed that cannot be fetched or parsed). Then site_out/scenes.json (scenes.py).
 
   python -m site_build.assemble --out site_out --seasons 2022 2023 2024 2025 2026
 """
@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
+from site_build import scenes
 
 
 def main() -> None:
@@ -41,6 +43,7 @@ def main() -> None:
         print(s, v["games"], "games,", v["failed"], "failed")
     if bad:
         raise SystemExit(f"too many failed games in {bad}")
+    print(len(scenes.build(Path(a.out))), "scenes")
 
 
 if __name__ == "__main__":

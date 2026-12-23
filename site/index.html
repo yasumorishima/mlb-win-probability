@@ -4,20 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MLB 勝利確率</title>
-<meta name="description" content="MLB の2022〜2026年の全試合を、勝率の動きで振り返るサイト。勝負を分けた場面、監督の采配、好きな場面の勝率計算。Win probability of every MLB game, 2022-2026.">
+<meta name="description" content="MLB の2022〜2026年の全試合を、3Dの再生と勝率の動きで振り返るサイト。Every MLB game of 2022-2026 in 3D, with the win probability of every moment.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141428'/%3E%3Cpath d='M4 18l6 4 5-11 5 6 8-10' fill='none' stroke='%233987e5' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="text.js" defer></script>
+<script src="names.js" defer></script>
 <script src="logic.js" defer></script>
 <script src="charts.js" defer></script>
+<script src="play.js" defer></script>
+<script src="story.js" defer></script>
+<script src="feed.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header class="top"><div class="in">
-  <div class="brand"><b id="title">MLB 勝利確率</b><span id="tag"></span></div>
+  <div class="brand"><a href="#home"><b id="title">MLB 勝利確率</b></a><span id="tag"></span></div>
   <div class="lang"><button data-lang="JA" type="button">日本語</button><button data-lang="EN" type="button">English</button></div>
-  <nav><a href="#review" id="nav-review"></a><a href="#calc" id="nav-calc"></a></nav>
+  <nav><a href="#home" id="nav-home"></a><a href="#review" id="nav-review"></a><a href="#calc" id="nav-calc"></a></nav>
 </div></header>
 <main id="app"></main>
 <footer id="footer"></footer>

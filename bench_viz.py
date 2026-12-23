@@ -59,7 +59,7 @@ def wp_series(feed: dict) -> list[dict]:
         diff_after = p["home_score"] - p["away_score"]
         game_over = (p["top_bottom"] == "bottom" and p["inning"] >= sched and diff_after > 0) or (
             p["outs_after"] >= 3 and p["inning"] >= sched and
-            ((p["top_bottom"] == "bottom" and diff_after != 0) or (p["top_bottom"] == "top" and diff_after < 0)))
+            ((p["top_bottom"] == "bottom" and diff_after != 0) or (p["top_bottom"] == "top" and diff_after > 0)))   # ahead after the top half: no bottom half
         if game_over:
             w = 1.0 if diff_after > 0 else 0.0
         else:
