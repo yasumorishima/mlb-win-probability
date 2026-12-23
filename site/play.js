@@ -15,14 +15,37 @@ var Play = (() => {
   pitch.MPH = MPH;
   const SWING = "SWTFLXDEMO", swung = p => SWING.includes(p[P.call].replace(/\*/g, ""));
 
-  /* Outfield fence: left line, left center, center, right center, right line; behind the lines the stands follow the foul lines. */
+  /* A ballpark: an object of parks/<venue>.json (parks.js), or five distances from line to line when there is no such file.
+   * Angles in radians, 0 = centre field, minus = left field; distances in feet from the plate. */
+  const norm = d => ((d + 540) % 360) - 180, at = (l, i) => { const k = Math.max(0, Math.min(l.length - 1, i)), j = Math.floor(k); return l[j] + ((l[j + 1] ?? l[j]) - l[j]) * (k - j); };
   function fence(f, a) {
-    const d = a / RAD, k = Math.abs(d);
+    const d = norm(a / RAD), k = Math.abs(d); if (f.d) return at(f.d, d + 180);
     if (k <= 45) { const i = Math.min(3, Math.floor((d + 45) / 22.5)), u = (d + 45) / 22.5 - i, s = (1 - Math.cos(Math.PI * u)) / 2; return f[i] + (f[i + 1] - f[i]) * s; }
     const e = d < 0 ? f[0] : f[4], o = (k - 45) * RAD;
     return k < 135 ? Math.min(e, 52 / Math.sin(o)) : 52 + 8 * (k - 135) / 45;
   }
-  const WALL = 9, seat = (r, w) => (r <= w ? 0 : WALL + (r - w) * 0.55);
+  /* Height of the wall: as measured from line to line, a low one along foul ground. */
+  const wall = (f, a) => { const d = norm(a / RAD); return Math.abs(d) > 45.5 ? 3.6 : f.h ? Math.max(3, f.h[Math.max(0, Math.min(90, Math.round(d + 45)))]) : 9; };
+  /* The decks behind the wall at this angle, [feet beyond the wall, height] of the first and the last row. */
+  const USUAL = [[-180, 180, [105, 35, 90], 0], [-50, 50, [75], 0]];
+  function decks(f, a) {
+    const d = norm(a / RAD), h = wall(f, a), l = f.look || {}; let q = null;
+    for (const e of l.decks || USUAL) if (d >= e[0] && d <= e[1]) q = e;
+    if (!q || !q[2][0]) return [];
+    let [x, y, z] = q[2]; y = y || 0; z = z || 0; const need = x * 0.8 + y * 0.75 + z, room = f.o ? at(f.o, d + 180) - fence(f, a) - 8 : need;
+    if (room > 14 && room < need) { const k = Math.max(0.4, room / need); x *= k; y *= k; z *= k; }
+    const out = [[2, h, x, h + x * 0.4]]; let e = x, t = h + x * 0.4;
+    if (y) { const s = e * 0.8, b = t + 9; out.push([s, b, s + y, b + y * 0.5]); e = s + y; t = b + y * 0.5; }
+    if (z) { const s = e * (y ? 0.86 : 0.74), b = t + 11; out.push([s, b, s + z, b + z * 0.6]); }
+    return out;
+  }
+  /* Highest seat (or the ground) this far beyond the wall. */
+  const top = (f, a, x) => { let z = 0; for (const [d0, z0, d1, z1] of decks(f, a)) if (x >= d0 - 2 && x <= d1 + 10) z = Math.max(z, z0 + (z1 - z0) * Math.min(1, (x - d0) / (d1 - d0))); return z; };
+  /* Where a ball that flies from (x0, z0) to (x1, z1) beyond the wall comes down: height of the seat or 0, or null while it is in the air. */
+  function lands(f, a, x0, z0, x1, z1) {
+    let r = null; for (const [d0, b, d1, t] of decks(f, a)) { const s = x => b + (t - b) * (x - d0) / (d1 - d0); if (x1 >= d0 && x1 <= d1 && z1 <= s(x1) && (x0 > d0 ? z0 >= s(x0) - 1.5 : z1 >= b - 5)) r = Math.max(r ?? 0, s(x1)); }
+    return r != null ? r : z1 <= 0 ? 0 : null;
+  }
 
   const GUESS = { ground_ball: [85, -6], bunt_grounder: [35, -25], line_drive: [92, 14], fly_ball: [90, 36], popup: [78, 60] };
   const AIR = new Set(["fly_ball", "line_drive", "popup"]);
@@ -41,21 +64,28 @@ var Play = (() => {
     let lo = 0, hi = 0.02; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (end(run(m)) > feet) lo = m; else hi = m; }
     const q = run((lo + hi) / 2), s = feet / (end(q) || 1); q.forEach(p => { p[1] *= s; }); q.scale = s; return q;
   }
+  /* A home run that never left the field: the batter ran all the way. */
+  const inside = pl => !!pl.ip || !!(pl.h && pl.h[5] === "ground_ball" && pl.e === "home_run");
   /* The whole way of a batted ball: points [t, x, y, z], how it ended ("hr", "catch", "field") and whether speed and angle were measured. */
   function ball(pl, f) {
-    const [mph, angle, feet, cx, cy, kind] = pl.h, g = GUESS[kind] || GUESS.line_drive, seen = mph != null && angle != null, hr = pl.e === "home_run";
+    const [mph, angle, feet, cx, cy, kind] = pl.h, g = GUESS[kind] || GUESS.line_drive, seen = mph != null && angle != null, hr = pl.e === "home_run" && !inside(pl);
     let a = Math.atan2(cx - 125.42, 198.27 - cy); const far = 2.5 * Math.hypot(cx - 125.42, 198.27 - cy), last = pl.ps[pl.ps.length - 1];
     if (hr) a = Math.max(-44, Math.min(44, a / RAD)) * RAD;
     const w = fence(f, a), z0 = last ? Math.max(0.8, Math.min(4.5, pitch(last).pos(9)[2])) : 2.5, sx = Math.sin(a), sy = Math.cos(a), out = [];
-    const q = arc(seen ? mph : g[0], seen ? angle : g[1], (hr ? Math.max(feet || 0, w + 8) : feet) || (AIR.has(kind) ? Math.min(far, w - 4) || null : null), z0), held = !hr && AIR.has(kind) && HOLD.has(pl.e);
+    const top0 = wall(f, a), v0 = seen ? mph : g[0]; let la = seen ? angle : g[1], to = (hr ? Math.max(feet || 0, w + 8) : feet) || (AIR.has(kind) ? Math.min(far, w - 4) || null : null), q = arc(v0, la, to, z0);
+    // a home run goes over the real wall: a little farther (then higher) when the rounded numbers would put it into the wall
+    if (hr) for (let i = 0; i < 60; i++) { const k = q.findIndex(p => p[1] >= w); if (k > 0 && q[k][2] > top0 + 1.5) break; if (i % 2) la += 0.7; else to += 4; q = arc(v0, la, to, z0); }
+    const held = !hr && AIR.has(kind) && HOLD.has(pl.e);
     let how = "field", peak = 0;
     for (const [t, r, z] of q) {
       peak = Math.max(peak, z);
-      if (hr && r > w && z <= seat(r, w)) { out.push([t, r, seat(r, w) + 0.5]); how = "hr"; break; }
+      if (hr && r > w && out.length) { const q = out[out.length - 1], s = lands(f, a, q[1] - w, q[2], r - w, z); if (s != null) { out.push([t, r, s + 0.5]); how = "hr"; break; } }
       if (!hr && r >= w - 1.5) { out.push([t, w - 1.5, z]); break; }
       out.push([t, r, z]);
       if (held && t > 0.25 && z <= 5 && out.length > 1 && z < out[out.length - 2][2]) { how = "catch"; break; }
     }
+    // a ball that stays in comes down in front of the wall, or hits it below its top
+    if (!hr && Math.abs(a) < 45.5 * RAD) { const e = out[out.length - 1]; const z = Math.max(0, ...out.filter(p => p[1] > w - 4).map(p => p[2])); if (e[1] >= w - 2 && z > top0 - 0.8) { const k = (top0 - 0.8) / z; for (const p of out) p[2] *= 1 - (1 - k) * Math.min(1, p[1] / (w - 4)) ** 3; } }
     if (hr) how = "hr"; else if (held) how = "catch";
     if (how === "field") {
       let [t, r, z] = out[out.length - 1];
@@ -111,6 +141,6 @@ var Play = (() => {
   /* Runs that came in earlier during the same plate appearance (steal of home, wild pitch): not shown by the last pitch. */
   const early = pl => runsIn(pl) - pl.r.filter(r => r[2] === 4).length;
   const last = (plays, i) => i === plays.length - 1;
-  return { P, pitch, swung, fence, seat, WALL, arc, ball, field, along, BASES, SPOT, change, before, early, runsIn, own, last };
+  return { P, pitch, swung, fence, wall, decks, top, lands, inside, arc, ball, field, along, BASES, SPOT, change, before, early, runsIn, own, last };
 })();
 if (typeof module !== "undefined") module.exports = Play;

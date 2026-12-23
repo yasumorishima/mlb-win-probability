@@ -1,12 +1,12 @@
 /* The ballpark in 3D: draws one plate appearance (or many paths at once) from the numbers of play.js.
  * Pitches follow the tracked path; people are simple figures. three.js r170 (MIT) is in vendor/. */
 import * as T from "./vendor/three.module.min.js";
+import { build } from "./park.js";
 const Q = window.Play, v3 = (x, y, z) => new T.Vector3(x, z, -y);          // feet (x, y, z up) -> scene
 const DOWN = new T.Vector3(0, -1, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = u => u * u * (3 - 2 * u);
 export const COLORS = { FF: "#ff5d5d", FA: "#ff5d5d", SI: "#ff9f43", FT: "#ff9f43", FC: "#ffd166", SL: "#54c7ff", ST: "#8fa8ff", SV: "#8fa8ff", CU: "#b388ff", KC: "#b388ff", CS: "#b388ff", CH: "#5be29a", FS: "#2ad1c1" };
 
 function canvas(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
-const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20260318);
 const mat = (color, o) => new T.MeshLambertMaterial({ color, ...o });
 
 function figure(shirt, pants, cap) {
@@ -38,7 +38,7 @@ export class Stadium {
   constructor(host) {
     this.host = host; this.r = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.el = this.r.domElement; host.prepend(this.el);
-    const s = this.s = new T.Scene(); this.cam = new T.PerspectiveCamera(40, 1.6, 0.4, 2500);
+    const s = this.s = new T.Scene(); this.cam = new T.PerspectiveCamera(40, 1.6, 0.5, 12000); s.fog = new T.Fog("#2b4a7a", 1400, 9000);
     this.dusk = sky("#050a18", "#10234a", "#2b4a7a", 0.55); this.noon = sky("#2f7fd2", "#6fb0ea", "#b9dcf4", 0.55); this.tint = [];
     this.up = new T.HemisphereLight("#dfe9ff", "#4d6b45", 2.1); s.add(this.up); const sun = this.sun = new T.DirectionalLight("#fff6e0", 1.7); sun.position.set(120, 260, 160); s.add(sun); this.light(); addEventListener("themechange", () => { this.light(); this.draw(0); });
     this.park = new T.Group(); this.live = new T.Group(); s.add(this.park, this.live); this.f = null; this.view = "auto"; this.yaw = this.pitch = 0; this.zoom = 1; this.look = new T.Vector3(); this.eye = new T.Vector3(0, 9, 12); this.fov = 40;
@@ -63,33 +63,17 @@ export class Stadium {
   }
   turn(d) { this.yaw += d; this.draw(); }
   closer(k) { this.zoom = clamp(this.zoom * k, 0.4, 1.8); this.draw(); }
-  /* Ground, fence and stands of a ballpark with these outfield distances. */
+  /* The ballpark f: one of parks/ (parks.js), or five distances from line to line. */
   build(f) {
-    if (this.f && this.f.join() === f.join()) return; this.f = f; const g = this.park; g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); g.clear();
-    const N = 180, R = a => Q.fence(f, a), A = i => -Math.PI + 2 * Math.PI * i / N, W = 1100, K = 2048 / W, px = (x, y) => [1024 + x * K, 1400 - y * K];
-    const tex = canvas(2048, 2048, c => {
-      const path = k => { c.beginPath(); for (let i = 0; i <= N; i++) { const a = A(i), r = R(a) + k, [x, y] = px(r * Math.sin(a), r * Math.cos(a)); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.closePath(); };
-      c.fillStyle = "#1b2433"; c.fillRect(0, 0, 2048, 2048); path(0); c.fillStyle = "#a8683f"; c.fill(); c.save(); path(-14); c.clip(); c.fillStyle = "#3f9347"; c.fillRect(0, 0, 2048, 2048);
-      c.fillStyle = "#378640"; for (let i = 0; i < 30; i += 2) { const y = px(0, i * 24 - 100)[1]; c.fillRect(0, y - 24 * K, 2048, 24 * K); } c.restore();
-      const [hx, hy] = px(0, 0), [mx, my] = px(0, 60.5), dirt = "#b5764a", disc = (x, y, r, k) => { c.beginPath(); c.arc(x, y, r * K, 0, 7); c.fillStyle = k; c.fill(); };
-      c.save(); c.beginPath(); c.moveTo(...px(0, -6)); c.lineTo(...px(170, 164)); c.lineTo(...px(0, 400)); c.lineTo(...px(-170, 164)); c.closePath(); c.clip(); disc(mx, my, 95, dirt); c.restore();
-      c.save(); c.translate(...px(0, 63.64)); c.rotate(Math.PI / 4); c.fillStyle = "#439a4b"; const q = 41 * K; c.fillRect(-q, -q, 2 * q, 2 * q); c.restore();
-      disc(hx, hy, 13, dirt); disc(mx, my, 9, dirt); for (const [x, y] of Q.BASES.slice(1, 4)) disc(...px(x, y), 8, dirt);
-    });
-    const ground = new T.Mesh(new T.PlaneGeometry(W, W), mat("#fff", { map: tex })); ground.rotation.x = -Math.PI / 2; ground.position.z = (1024 - 1400) / K; g.add(ground);
-    const flat = (w, h, x, y, a, z = 0.06, c = "#fff") => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c })); m.rotation.set(-Math.PI / 2, 0, a); m.position.copy(v3(x, y, z)); g.add(m); return m; };
-    for (const s of [-1, 1]) { const l = s < 0 ? f[0] : f[4]; flat(0.5, l, s * l / 2 * Math.SQRT1_2, l / 2 * Math.SQRT1_2, -s * Math.PI / 4); for (const x of [2.2, 6.2]) flat(0.25, 6, s * x, 0, 0); for (const y of [-3, 3]) flat(4, 0.25, s * 4.2, y, 0); const pole = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 45, 8), new T.MeshBasicMaterial({ color: "#ffd23f" })); pole.position.copy(v3(s * l * Math.SQRT1_2, l * Math.SQRT1_2, 22)); g.add(pole); }
-    for (const [x, y] of Q.BASES.slice(1, 4)) { const b = new T.Mesh(new T.BoxGeometry(2.2, 0.35, 2.2), mat("#fff")); b.position.copy(v3(x, y, 0.18)); b.rotation.y = Math.PI / 4; g.add(b); }
-    const home = new T.Shape(); home.moveTo(-0.71, 0.71); home.lineTo(0.71, 0.71); home.lineTo(0.71, 0); home.lineTo(0, -0.71); home.lineTo(-0.71, 0); const hp = new T.Mesh(new T.ShapeGeometry(home), new T.MeshBasicMaterial({ color: "#fff" })); hp.rotation.x = -Math.PI / 2; hp.position.copy(v3(0, 0.71, 0.08)); g.add(hp);
-    const mound = new T.Mesh(new T.SphereGeometry(18, 32, 10, 0, 7, 0, 0.5), mat("#b5764a")); mound.scale.y = 0.38; mound.position.copy(v3(0, 60.5, -6)); g.add(mound); flat(2, 0.5, 0, 60.5, 0, 0.98);
-    const ring = (prof, m, rep) => { const pos = [], uv = [], ix = []; for (let i = 0; i <= N; i++) { const a = A(i), r = R(a); prof.forEach(([d, z], j) => { pos.push((r + d) * Math.sin(a), z, -(r + d) * Math.cos(a)); uv.push(i / N * rep, j / (prof.length - 1)); }); } const k = prof.length; for (let i = 0; i < N; i++) for (let j = 0; j < k - 1; j++) { const o = i * k + j; ix.push(o, o + 1, o + k, o + k, o + 1, o + k + 1); } const e = new T.BufferGeometry(); e.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); e.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); e.setIndex(ix); e.computeVertexNormals(); g.add(new T.Mesh(e, m)); };
-    const stands = base => { const x = canvas(1024, 512, (c, w, h) => { c.fillStyle = base; c.fillRect(0, 0, w, h); const k = ["#e9e4da", "#c9d3e6", "#d4574c", "#3f6fc4", "#f0c14b", "#8d99b3", "#5b6780", "#b9864f", "#f5f5f5"]; for (let y = 6; y < h; y += 15) for (let x = 3; x < w; x += 9) { if (rnd() < 0.13 || x % 256 < 12) continue; c.fillStyle = "#c79a78"; c.fillRect(x + 2, y - 1, 4, 4); c.fillStyle = k[Math.floor(rnd() * k.length)]; c.fillRect(x, y + 3, 8, 8); } }); x.wrapS = x.wrapT = T.RepeatWrapping; return x; }, crowd = this.crowd || (this.crowd = stands("#1a2234")), noon = this.noonCrowd || (this.noonCrowd = stands("#8b97ad"));
-    ring([[0, 0], [0, Q.WALL]], mat("#15406b", { side: T.DoubleSide }), 1); ring([[-0.2, Q.WALL], [1.5, Q.WALL + 0.3]], new T.MeshBasicMaterial({ color: "#ffd23f", side: T.DoubleSide }), 1);
-    const seats = new T.MeshBasicMaterial({ map: crowd, color: "#77819a", side: T.DoubleSide }); ring([[1.5, Q.WALL], [120, 74]], seats, 14); ring([[120, 74], [120, 92]], new T.MeshBasicMaterial({ color: "#22345a", side: T.DoubleSide }), 1); ring([[112, 92], [205, 160]], new T.MeshBasicMaterial({ map: crowd, color: "#4e5873", side: T.DoubleSide }), 18); ring([[205, 160], [205, 176], [150, 186]], new T.MeshBasicMaterial({ color: "#0d1629", side: T.DoubleSide }), 1);
-    this.tint = [[seats, "#77819a", "#e6e9f0", noon, crowd]]; g.traverse(o => { const c = o.material && o.material !== seats && o.material.color && `#${o.material.color.getHexString()}`, d = { "#22345a": "#5b7fb0", "#4e5873": "#c9d0dd", "#0d1629": "#4a6690", "#15406b": "#1f5f9e" }[c]; if (d) this.tint.push([o.material, c, d, o.material.map && noon, crowd]); }); this.light();
-    const lamp = new T.MeshBasicMaterial({ color: "#fffbe8" }); for (let i = 0; i < 10; i++) { const a = -Math.PI + (i + 0.5) * Math.PI / 5, r = R(a) + 195, m = new T.Mesh(new T.BoxGeometry(52, 9, 2), lamp); m.position.set(r * Math.sin(a), 200, -r * Math.cos(a)); m.lookAt(0, 0, 0); g.add(m); }
+    const p = f.d ? f : { d5: f, key: f.join() }, g = this.park; this.f = f; if (this.fk === p.key) return; this.fk = p.key;
+    g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); g.clear(); (g.userData.own || []).forEach(t => t.dispose());
+    const b = build(g, f); this.tint = b.tint; this.ceiling = b.ceiling; this.inside = b.inside; this.light();
   }
-  light() { const d = day(); this.s.background = d ? this.noon : this.dusk; this.up.intensity = d ? 2.6 : 2.1; this.sun.intensity = d ? 2.3 : 1.7; this.tint.forEach(([m, a, b, x, y]) => { m.color.set(d ? b : a); if (x) m.map = d ? x : y; }); }
+  /* [material, colour at night, colour by day, "lit" = windows shine at night, "glow" = only at night] */
+  light() {
+    const d = day(); this.s.background = d ? this.noon : this.dusk; if (this.s.fog) this.s.fog.color.set(d ? "#b9dcf4" : "#24406c"); this.up.intensity = d ? 2.6 : 2.1; this.sun.intensity = d ? 2.3 : 1.7;
+    for (const [m, a, b, k] of this.tint) { if (k === "glow") { m.visible = !d; continue; } m.color.set(d ? b : a); if (k === "lit") m.emissiveIntensity = d ? 0 : 0.85; }
+  }
   clear() { this.live.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.live.clear(); }
   strike(top, bot) {
     this.zone.traverse(o => o.geometry && o.geometry.dispose()); this.zone.clear(); const m = this.zm || (this.zm = new T.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0.9 })), fill = this.zf || (this.zf = new T.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0.12, side: T.DoubleSide, depthWrite: false })), h = top - bot, bar = (w, k, x, z) => { const b = new T.Mesh(new T.BoxGeometry(w, k, 0.035), m); b.position.copy(v3(x, Q_PLATE, z)); this.zone.add(b); };
@@ -158,7 +142,7 @@ export class Stadium {
     if (this.yaw || this.pitch) { const o = eye.clone().sub(look), s = new T.Spherical().setFromVector3(o); s.theta += this.yaw; s.phi = clamp(s.phi - this.pitch, 0.08, 1.54); eye.copy(look).add(o.setFromSpherical(s)); if (eye.y < 1) eye.y = 1; }
     const key = `${m}${v}${inPlay ? (v === "auto" && eye.x === -58 ? 2 : 1) : 0}${m === "play" && v === "auto" && this.t < this.lead - 0.35 ? 1 : 0}`, k = this.cut || key !== this.key ? 1 : 1 - Math.exp(-dt * 5); this.key = key; this.cut = false; this.eye.lerp(eye, k); this.look.lerp(look, k); this.fov += (fov * this.zoom - this.fov) * k;
   }
-  draw(dt = 1) { if (!this.mode) return; this.camera(dt); const c = this.cam, e = this.eye, d = Math.hypot(e.x, e.z), w = Q.fence(this.f, Math.atan2(e.x, -e.z)); if (d > w - 2) e.y = Math.max(e.y, Q.WALL + 9 + (d - w) * (d - w > 105 ? 0.78 : 0.55)); c.position.copy(e); c.fov = clamp(this.fov, 8, 95); c.lookAt(this.look); c.updateProjectionMatrix(); const bat = this.bat.visible, near = Math.hypot(this.eye.x - this.batter.g.position.x, this.eye.z - this.batter.g.position.z) < 3.4; const vis = this.batter.g.visible; if (near && this.mode === "play") { this.batter.g.visible = false; this.bat.visible = false; } const cat = this.men[2].g.visible; if (this.view === "catcher" && this.mode === "play" && !(this.now.live && this.F.ball)) this.men[2].g.visible = false; this.r.render(this.s, c); this.batter.g.visible = vis; this.bat.visible = bat; this.men[2].g.visible = cat; if (this.after) this.after(); }
+  draw(dt = 1) { if (!this.mode) return; this.camera(dt); const c = this.cam, e = this.eye, d = Math.hypot(e.x, e.z), w = Q.fence(this.f, Math.atan2(e.x, -e.z)); if (d > w - 2) e.y = Math.max(e.y, Q.wall(this.f, Math.atan2(e.x, -e.z)) + 6, Q.top(this.f, Math.atan2(e.x, -e.z), d - w) + 9); if (this.ceiling) this.ceiling.visible = e.y < this.ceiling.userData.h; c.position.copy(e); c.fov = clamp(this.fov, 8, 95); c.lookAt(this.look); c.updateProjectionMatrix(); const bat = this.bat.visible, near = Math.hypot(this.eye.x - this.batter.g.position.x, this.eye.z - this.batter.g.position.z) < 3.4; const vis = this.batter.g.visible; if (near && this.mode === "play") { this.batter.g.visible = false; this.bat.visible = false; } const cat = this.men[2].g.visible; if (this.view === "catcher" && this.mode === "play" && !(this.now.live && this.F.ball)) this.men[2].g.visible = false; this.r.render(this.s, c); this.batter.g.visible = vis; this.bat.visible = bat; this.men[2].g.visible = cat; if (this.after) this.after(); }
   /* Screen place of a point above a figure, or null when it is behind the camera. */
   spot(o, up = 7.6) { const p = o.g.position.clone(); p.y += up * o.g.scale.x; const d = this.eye.distanceTo(p); p.project(this.cam); return p.z > 1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05 ? null : [(p.x + 1) / 2 * this.host.clientWidth, (1 - p.y) / 2 * this.host.clientHeight, d]; }
 }
