@@ -2,7 +2,7 @@ const fs=require('fs'),{chromium}=require('playwright');
 const s=fs.readFileSync('dl/gf.js','utf8');
 const m=s.match(/Kj=\{([^}]+)\}/)[1].split(',').map(x=>x.split(':'));
 function grab(n){ // function NAME(e){...} balanced, skipping strings
-  let i=s.indexOf(`function ${n}(`); if(i<0){i=s.search(new RegExp(`[ ,;]${n.replace('$','\\$')}=`));return null}
+  let i=s.indexOf(`function ${n}(`); if(i<0){i=s.search(new RegExp(`[ ,;]${n.replace(/\$/g,'\\$&')}=`));return null}
   let j=s.indexOf('{',s.indexOf(')',i)),d=0,q=null; const st=i;
   for(;j<s.length;j++){const c=s[j]; if(q){if(c==='\\'){j++;continue} if(c===q)q=null;continue} if(c==='`'||c==='"'||c==="'"){q=c;continue} if(c==='{')d++; if(c==='}'){d--; if(!d)return s.slice(st,j+1)}} }
 (async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1500,height:1500}});let html='';
