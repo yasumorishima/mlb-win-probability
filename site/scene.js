@@ -31,13 +31,16 @@ function tube(pts, r, color, o = {}) {
   m.userData.cut = u => g.setDrawRange(0, Math.floor(clamp(u, 0, 1) * n) * 36); return m;
 }
 
+const sky = (a, b, c0, m) => canvas(4, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, a); g.addColorStop(m, b); g.addColorStop(1, c0); c.fillStyle = g; c.fillRect(0, 0, w, h); });
+// the ballpark follows the page: night game on the dark page, day game on the light one
+const day = () => document.documentElement.dataset.theme === "light";
 export class Stadium {
   constructor(host) {
     this.host = host; this.r = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.el = this.r.domElement; host.prepend(this.el);
     const s = this.s = new T.Scene(); this.cam = new T.PerspectiveCamera(40, 1.6, 0.4, 2500);
-    s.background = canvas(4, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#050a18"); g.addColorStop(0.55, "#10234a"); g.addColorStop(1, "#2b4a7a"); c.fillStyle = g; c.fillRect(0, 0, w, h); });
-    s.add(new T.HemisphereLight("#dfe9ff", "#4d6b45", 2.1)); const sun = new T.DirectionalLight("#fff6e0", 1.7); sun.position.set(120, 260, 160); s.add(sun);
+    this.dusk = sky("#050a18", "#10234a", "#2b4a7a", 0.55); this.noon = sky("#2f7fd2", "#6fb0ea", "#b9dcf4", 0.55); this.tint = [];
+    this.up = new T.HemisphereLight("#dfe9ff", "#4d6b45", 2.1); s.add(this.up); const sun = this.sun = new T.DirectionalLight("#fff6e0", 1.7); sun.position.set(120, 260, 160); s.add(sun); this.light(); addEventListener("themechange", () => { this.light(); this.draw(0); });
     this.park = new T.Group(); this.live = new T.Group(); s.add(this.park, this.live); this.f = null; this.view = "auto"; this.yaw = this.pitch = 0; this.zoom = 1; this.look = new T.Vector3(); this.eye = new T.Vector3(0, 9, 12); this.fov = 40;
     this.men = {}; for (let i = 1; i <= 9; i++) { this.men[i] = figure("#fff", "#ddd", "#333").set(i <= 2 ? 1 : 1.25); this.men[i].catches(true); s.add(this.men[i].g); }
     this.batter = figure("#fff", "#ddd", "#333"); s.add(this.batter.g);
@@ -80,12 +83,13 @@ export class Stadium {
     const home = new T.Shape(); home.moveTo(-0.71, 0.71); home.lineTo(0.71, 0.71); home.lineTo(0.71, 0); home.lineTo(0, -0.71); home.lineTo(-0.71, 0); const hp = new T.Mesh(new T.ShapeGeometry(home), new T.MeshBasicMaterial({ color: "#fff" })); hp.rotation.x = -Math.PI / 2; hp.position.copy(v3(0, 0.71, 0.08)); g.add(hp);
     const mound = new T.Mesh(new T.SphereGeometry(18, 32, 10, 0, 7, 0, 0.5), mat("#b5764a")); mound.scale.y = 0.38; mound.position.copy(v3(0, 60.5, -6)); g.add(mound); flat(2, 0.5, 0, 60.5, 0, 0.98);
     const ring = (prof, m, rep) => { const pos = [], uv = [], ix = []; for (let i = 0; i <= N; i++) { const a = A(i), r = R(a); prof.forEach(([d, z], j) => { pos.push((r + d) * Math.sin(a), z, -(r + d) * Math.cos(a)); uv.push(i / N * rep, j / (prof.length - 1)); }); } const k = prof.length; for (let i = 0; i < N; i++) for (let j = 0; j < k - 1; j++) { const o = i * k + j; ix.push(o, o + 1, o + k, o + k, o + 1, o + k + 1); } const e = new T.BufferGeometry(); e.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); e.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); e.setIndex(ix); e.computeVertexNormals(); g.add(new T.Mesh(e, m)); };
-    const crowd = this.crowd || (this.crowd = canvas(1024, 512, (c, w, h) => { c.fillStyle = "#1a2234"; c.fillRect(0, 0, w, h); const k = ["#e9e4da", "#c9d3e6", "#d4574c", "#3f6fc4", "#f0c14b", "#8d99b3", "#5b6780", "#b9864f", "#f5f5f5"]; for (let y = 6; y < h; y += 15) for (let x = 3; x < w; x += 9) { if (rnd() < 0.13 || x % 256 < 12) continue; c.fillStyle = "#c79a78"; c.fillRect(x + 2, y - 1, 4, 4); c.fillStyle = k[Math.floor(rnd() * k.length)]; c.fillRect(x, y + 3, 8, 8); } }));
-    crowd.wrapS = crowd.wrapT = T.RepeatWrapping;
+    const stands = base => { const x = canvas(1024, 512, (c, w, h) => { c.fillStyle = base; c.fillRect(0, 0, w, h); const k = ["#e9e4da", "#c9d3e6", "#d4574c", "#3f6fc4", "#f0c14b", "#8d99b3", "#5b6780", "#b9864f", "#f5f5f5"]; for (let y = 6; y < h; y += 15) for (let x = 3; x < w; x += 9) { if (rnd() < 0.13 || x % 256 < 12) continue; c.fillStyle = "#c79a78"; c.fillRect(x + 2, y - 1, 4, 4); c.fillStyle = k[Math.floor(rnd() * k.length)]; c.fillRect(x, y + 3, 8, 8); } }); x.wrapS = x.wrapT = T.RepeatWrapping; return x; }, crowd = this.crowd || (this.crowd = stands("#1a2234")), noon = this.noonCrowd || (this.noonCrowd = stands("#8b97ad"));
     ring([[0, 0], [0, Q.WALL]], mat("#15406b", { side: T.DoubleSide }), 1); ring([[-0.2, Q.WALL], [1.5, Q.WALL + 0.3]], new T.MeshBasicMaterial({ color: "#ffd23f", side: T.DoubleSide }), 1);
     const seats = new T.MeshBasicMaterial({ map: crowd, color: "#77819a", side: T.DoubleSide }); ring([[1.5, Q.WALL], [120, 74]], seats, 14); ring([[120, 74], [120, 92]], new T.MeshBasicMaterial({ color: "#22345a", side: T.DoubleSide }), 1); ring([[112, 92], [205, 160]], new T.MeshBasicMaterial({ map: crowd, color: "#4e5873", side: T.DoubleSide }), 18); ring([[205, 160], [205, 176], [150, 186]], new T.MeshBasicMaterial({ color: "#0d1629", side: T.DoubleSide }), 1);
+    this.tint = [[seats, "#77819a", "#e6e9f0", noon, crowd]]; g.traverse(o => { const c = o.material && o.material !== seats && o.material.color && `#${o.material.color.getHexString()}`, d = { "#22345a": "#5b7fb0", "#4e5873": "#c9d0dd", "#0d1629": "#4a6690", "#15406b": "#1f5f9e" }[c]; if (d) this.tint.push([o.material, c, d, o.material.map && noon, crowd]); }); this.light();
     const lamp = new T.MeshBasicMaterial({ color: "#fffbe8" }); for (let i = 0; i < 10; i++) { const a = -Math.PI + (i + 0.5) * Math.PI / 5, r = R(a) + 195, m = new T.Mesh(new T.BoxGeometry(52, 9, 2), lamp); m.position.set(r * Math.sin(a), 200, -r * Math.cos(a)); m.lookAt(0, 0, 0); g.add(m); }
   }
+  light() { const d = day(); this.s.background = d ? this.noon : this.dusk; this.up.intensity = d ? 2.6 : 2.1; this.sun.intensity = d ? 2.3 : 1.7; this.tint.forEach(([m, a, b, x, y]) => { m.color.set(d ? b : a); if (x) m.map = d ? x : y; }); }
   clear() { this.live.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.live.clear(); }
   strike(top, bot) {
     this.zone.traverse(o => o.geometry && o.geometry.dispose()); this.zone.clear(); const m = this.zm || (this.zm = new T.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0.9 })), fill = this.zf || (this.zf = new T.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0.12, side: T.DoubleSide, depthWrite: false })), h = top - bot, bar = (w, k, x, z) => { const b = new T.Mesh(new T.BoxGeometry(w, k, 0.035), m); b.position.copy(v3(x, Q_PLATE, z)); this.zone.add(b); };
