@@ -115,3 +115,4 @@ article h2.mh { font-size: 1.3rem; margin: 6px 0 10px; }
 .like h2 { font-size: 1.05rem; margin-bottom: 4px; } .lr { display: grid; grid-template-columns: 8.4em auto minmax(0, 1fr); gap: 2px 14px; align-items: center; padding: 8px 0; } .lr small { grid-column: 2 / -1; color: var(--ink2); } .lr strong { font-size: 1.08rem; white-space: nowrap; }
 .tb { display: flex; gap: 4px; } .tb b { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--home); background: linear-gradient(90deg, var(--home) var(--f), transparent var(--f)); } .tb.away b { border-color: var(--away); background: linear-gradient(90deg, var(--away) var(--f), transparent var(--f)); }
 @media (max-width: 760px) { .lr { grid-template-columns: auto minmax(0, 1fr); } .lr > span { grid-column: 1 / -1; } .lr small { grid-column: 1 / -1; } .tb { gap: 3px; } .tb b { width: 18px; height: 18px; } }
+.lgap { margin-top: 10px; } .lgap summary { cursor: pointer; font-weight: 700; padding: 6px 0; }

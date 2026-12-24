@@ -304,13 +304,13 @@ function tenBalls(p, side) {
 const likeRow = (label, c, side, wp) => { const z = X().like; if (!c) return `<div class="lr"><span>${esc(label)}</span><small>${esc(z.none)}</small></div>`; const w = side === "home" ? c.w : c.n - c.w;
   return `<div class="lr"><span>${esc(label)}</span>${tenBalls(w / c.n, side)}<strong>${esc(z.won(pr(w / c.n)))}</strong><small>${esc(z.of(c.n.toLocaleString(), w.toLocaleString(), c.wide))}${wp == null ? "" : ` · <b>${esc(z.site(pr(wp)))}</b>`}</small></div>`; };
 async function drawLike() {
-  const g = S.game, k = S.k, T = await getJSON("like.json").catch(() => null), box = $("#like"); if (!box || S.game !== g || S.k !== k) return;
+  const g = S.game, k = S.k, [T, gap] = await Promise.all(["like.json", "like_gap.json"].map(f => getJSON(f).catch(() => null))), box = $("#like"); if (!box || S.game !== g || S.k !== k) return;
   const z = X().like, s = L.swing(g, k), type = box.dataset.type, late = type !== "R" && Math.max(g.tl[k].i, (g.tl[k + 1] || g.tl[k]).i) > 9; // no runner is placed on second there
   box.hidden = !T || !WPLike.usable(g.meta) || !L.winner(g) || late || s.size < .005; if (box.hidden) { box.innerHTML = ""; return; }
   const w = L.winner(g) === "home" ? 1 : 0, mine = type === "R" ? g.tl.map((_, j) => ({ ...WPLike.at(g, j, L.scoreBefore), w })) : [], c = [k, k + 1].map(j => { const q = WPLike.at(g, j, L.scoreBefore); return q && WPLike.find(T, q, mine); });
   const end = k + 1 === g.tl.length, won = L.winner(g) === s.side;
   box.innerHTML = `<h2>${esc(z.h)}</h2><p class="ink2">${esc(z.lead(team(s.side)))}</p>${likeRow(z.before, c[0], s.side, s.from)}${end ? `<div class="lr"><span>${esc(z.after)}</span>${tenBalls(won ? 1 : 0, s.side)}<strong>${esc(z.over(won))}</strong><small>${esc(z.end)}</small></div>` : likeRow(z.after, c[1], s.side, s.to)}
-    <p class="small ink2">${esc(z.note(T.seasons, T.games.toLocaleString()))}</p>`;
+    <p class="small ink2">${esc(z.note(T.seasons, T.games.toLocaleString()))}</p>${gap ? `<details class="lgap"><summary>${esc(z.gap_h)}</summary><p>${esc(z.gap_t)}</p>${[["gap_c", "count"], ["gap_s", "site"], ["gap_w", "won"]].map(([a, b]) => `<div class="lr"><span>${esc(z[a])}</span>${tenBalls(gap[b], s.side)}<strong>${esc(pr(gap[b]))}</strong></div>`).join("")}<p class="small ink2">${esc(z.gap_n(gap.games.toLocaleString(), gap.apart.toLocaleString()))}</p></details>` : ""}`;
 }
 function mark() {
   const box = $("#plays"), b = box.querySelector(`[data-k="${S.k}"]`);
