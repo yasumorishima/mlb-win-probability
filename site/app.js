@@ -242,12 +242,14 @@ function drawGame(box, type) {
       <p class="lead"><b>${esc(st.winner ? x.won(team(st.winner)) : x.tie)}${JA() ? "。" : "."}</b> ${esc(line)}</p></header>
     <div class="play"><div class="left"><div class="stage" id="stage"><div class="view"><p class="wait">${esc(x.load3d)}</p></div></div>
         <div class="now" id="now" aria-live="polite"></div>
+        <section class="card like" id="like" hidden></section>
         <section class="card"><h2>${esc(x.line)}</h2><div id="line"></div><p class="muted small">${esc(x.line_hint)}</p></section></div>
       <div class="side"><div class="hl"><span class="seg" id="which" role="group">${[["big", x.big], ["all", x.every]].map(([v, t]) => `<button type="button" data-v="${v}">${esc(t)}</button>`).join("")}</span><button type="button" class="b" id="auto"></button></div>
         <p class="muted small">${esc(x.big_note)}</p><ol class="plays" id="plays"></ol></div></div>
     ${m.note ? `<details data-k="note"><summary>${esc(x.note_head)}</summary><div class="note"><p>${esc(m.note)}</p><p class="muted small">${esc(x.note_cap)}</p></div></details>` : ""}
     <details data-k="deep" class="deep"><summary><b>${esc(x.deep)}</b><span>${esc(x.deep_s)}</span></summary><div class="tabs">${seg("tab", x.tabs, S.tab, x.tabs.join(" / "))}</div><section id="more"></section></details>
     ${how3d()}</article>`));
+  box.querySelector("#like").dataset.type = type;
   if (S.tab) S.open.add("deep");
   remember(box);
   LINE = WPCharts.wpLine($("#line"), { wp: g.wp, halves: L.halves(g), scenes: sc, sel: S.k, home: team("home"), away: team("away"), even: x.even,
@@ -293,6 +295,22 @@ function drawMore() {
 function drawNow() {
   const g = S.game, k = S.k, t = g.tl[k], s = L.swing(g, k), [a, b] = swingEnds(g, s);
   $("#now").innerHTML = `<p><span class="ink2">${esc(innShort(t.i, t.h))}　${esc(sitText(t))}</span><b>${esc(pname(t.b))}${JA() ? "　" : ": "}${esc(eventText(g, k))}</b><span class="mv ${s.side}">${X().scene_wp(esc(team(s.side)), a, b)}</span></p>${wpBar(g.wp[k + 1], k + 1 === g.tl.length && L.winner(g))}`;
+  drawLike();
+}
+/* The grounds for the number: how often the side really won from the same situation. Ten balls; the last one is filled in part. */
+function tenBalls(p, side) {
+  return `<i class="tb ${side}" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<b style="--f:${Math.round(100 * Math.min(1, Math.max(0, 10 * p - i)))}%"></b>`).join("")}</i>`;
+}
+const likeRow = (label, c, side, wp) => { const z = X().like; if (!c) return `<div class="lr"><span>${esc(label)}</span><small>${esc(z.none)}</small></div>`; const w = side === "home" ? c.w : c.n - c.w;
+  return `<div class="lr"><span>${esc(label)}</span>${tenBalls(w / c.n, side)}<strong>${esc(z.won(pr(w / c.n)))}</strong><small>${esc(z.of(c.n.toLocaleString(), w.toLocaleString(), c.wide))}${wp == null ? "" : ` · <b>${esc(z.site(pr(wp)))}</b>`}</small></div>`; };
+async function drawLike() {
+  const g = S.game, k = S.k, T = await getJSON("like.json").catch(() => null), box = $("#like"); if (!box || S.game !== g || S.k !== k) return;
+  const z = X().like, s = L.swing(g, k), type = box.dataset.type, late = type !== "R" && Math.max(g.tl[k].i, (g.tl[k + 1] || g.tl[k]).i) > 9; // no runner is placed on second there
+  box.hidden = !T || !WPLike.usable(g.meta) || !L.winner(g) || late || s.size < .005; if (box.hidden) { box.innerHTML = ""; return; }
+  const w = L.winner(g) === "home" ? 1 : 0, mine = type === "R" ? g.tl.map((_, j) => ({ ...WPLike.at(g, j, L.scoreBefore), w })) : [], c = [k, k + 1].map(j => { const q = WPLike.at(g, j, L.scoreBefore); return q && WPLike.find(T, q, mine); });
+  const end = k + 1 === g.tl.length, won = L.winner(g) === s.side;
+  box.innerHTML = `<h2>${esc(z.h)}</h2><p class="ink2">${esc(z.lead(team(s.side)))}</p>${likeRow(z.before, c[0], s.side, s.from)}${end ? `<div class="lr"><span>${esc(z.after)}</span>${tenBalls(won ? 1 : 0, s.side)}<strong>${esc(z.over(won))}</strong><small>${esc(z.end)}</small></div>` : likeRow(z.after, c[1], s.side, s.to)}
+    <p class="small ink2">${esc(z.note(T.seasons, T.games.toLocaleString()))}</p>`;
 }
 function mark() {
   const box = $("#plays"), b = box.querySelector(`[data-k="${S.k}"]`);
@@ -450,7 +468,7 @@ async function renderCalc(me) {
   await drawCalc(meta);
 }
 async function drawCalc(meta) {
-  const x = X(), key = hash(), file = await getJSON(`data/calc/wp_${CS.sched}_${CS.xr}_${CS.inning}.json.gz`), out = $("#calcout");
+  const x = X(), key = hash(), [file, T] = await Promise.all([getJSON(`data/calc/wp_${CS.sched}_${CS.xr}_${CS.inning}.json.gz`), getJSON("like.json").catch(() => null)]), out = $("#calcout");
   if (!out || key !== hash()) return;                             // the reader has moved on
   const [wp, , li, re, ps, over, tac, wi] = file.rows[rowIndex(CS.half, CS.outs, CS.r[0] + 2 * CS.r[1] + 4 * CS.r[2], CS.diff, CS.balls, CS.strikes)], str = file.s;
   const p1 = v => `${(100 * v).toFixed(1)}%`, side = v => (v ? x.away : x.home), bat = CS.half ? x.home : x.away, bs = CS.half ? 1 : -1;
@@ -466,6 +484,7 @@ async function drawCalc(meta) {
   out.innerHTML = `<div class="card"><div class="cwp"><div>${diamond(CS.r, CS.outs)}</div><div><p class="ink2">${esc(x.batting(bat))}</p><p class="big"><span class="home">${esc(x.home_wp)} <b>${p1(wp)}</b></span><span class="away">${esc(x.away_wp)} <b>${p1(1 - wp)}</b></span></p>
       <div class="bar2"><i style="width:${(100 * wp).toFixed(2)}%"></i></div></div></div>
       ${over ? `<p>${esc(x.game_over)}</p>` : `<p title="${esc(x.li_note)}">${esc(x.li)}${JA() ? "：" : ": "}<b class="${li >= 1.5 ? "hot" : ""}">${esc(liWord(li))}</b> <span class="muted">${li.toFixed(2)}</span><br>${esc(x.re_now(re, pr(ps)))}</p>`}</div>
+    ${over || !T || CS.sched !== 9 || (CS.inning > 9 && !CS.xr) ? "" : `<div class="card like"><h2>${esc(x.like.c_h)}</h2>${likeRow(x.home, WPLike.find(T, { i: CS.inning, h: CS.half, o: CS.outs, r: WPLike.code(CS.r), d: CS.diff }), "home")}<p class="small ink2">${esc(x.like.c_note(T.seasons, T.games.toLocaleString(), CS.balls + CS.strikes > 0))}</p></div>`}
     ${over ? "" : `<h2>${esc(x.tactical)}</h2>${tacs ? `<ul class="tac">${tacs}</ul>` : `<p class="muted">${esc(x.no_tactics)}</p>`}
     ${wrows.length ? `<h2>${esc(x.whatif)}</h2><p class="muted small">${esc(x.whatif_sub(bat))}</p><div class="card">${WPCharts.diverge(wrows)}</div>` : ""}`}
     <details data-k="re24"><summary><b>${esc(x.re24)}</b></summary><p class="muted small">${esc(x.re24_sub(CS.half ? x.bot : x.top))}</p><div class="wide"><table class="t"><tr><th>${esc(x.runners)}</th>${[0, 1, 2].map(o => `<th>${esc(x.out_n(o))}</th>`).join("")}</tr>${["---", "1--", "-2-", "--3", "12-", "1-3", "-23", "123"].map(k => `<tr><td>${esc(rn(k))}</td>${[0, 1, 2].map(o => `<td>${re24[k][o].expected_runs.toFixed(2)} <span class="muted">${pr(re24[k][o].p_score)}</span></td>`).join("")}</tr>`).join("")}</table></div></details>`;
