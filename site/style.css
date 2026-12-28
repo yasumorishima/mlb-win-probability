@@ -123,7 +123,7 @@ header.top .in { max-width: 1280px; padding: 0 40px; display: flex; flex-wrap: w
 .brand b { font-size: 1.19rem; margin: 0; white-space: nowrap; } nav { flex: 1; align-self: flex-end; margin-left: 28px; gap: 0; } #theme { order: 1; } .lang { order: 2; }
 nav a { display: flex; align-items: center; min-height: 46px; padding: 0 16px; font-size: .94rem; font-weight: 500; white-space: nowrap; } nav a.on { font-weight: 700; border-color: var(--act); }
 .lang { border-color: var(--line); } .lang button { min-height: 44px; padding: 0 12px; font-size: .875rem; color: var(--ink); } .lang button[hidden] { display: none; }
-#theme { width: 44px; min-width: 44px; min-height: 44px; padding: 0; border-color: var(--line); font-size: 0; display: grid; place-items: center; }
+#theme { width: 44px; min-width: 44px; min-height: 44px; padding: 0; border-color: var(--line); font-size: 0; display: grid; place-content: center; }
 #theme::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--mode) center / contain no-repeat; mask: var(--mode) center / contain no-repeat; }
 :root { --mode: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Cpath d='M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5'/%3E%3C/svg%3E"); }
 :root[data-theme="light"] { --mode: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z'/%3E%3C/svg%3E"); }
