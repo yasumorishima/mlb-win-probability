@@ -2,7 +2,7 @@
  * Every number is computed ahead of time by site_build/ (Python; tests/test_site_data.py) and only looked up here.
  * Data: data/scenes.json, data/index/*.json, data/games/<season>/<pk>.json.gz, data/calc/*.json.gz.
  * 3D: replay.js (player) and scene.js (ballpark), loaded when a page needs them; the plays come from the MLB Stats API (feed.js).
- * Address: #home, #review/<pk>/<plate appearance>[/s] and #calc/<inning.half.outs.runners.diff.balls.strikes.length.extra>. */
+ * Address: #home, #review[/<date>[/<team id>]] (calendar and the games of that day), #review/<pk>/<plate appearance>[/s] and #calc/<inning.half.outs.runners.diff.balls.strikes.length.extra>. */
 "use strict";
 const { esc, sg } = WPCharts, L = WPLogic;
 let LANG = "JA";
@@ -60,19 +60,26 @@ function getJSON(url) {
 }
 
 // ---------- state and address ----------
-const S = { view: "home", find: "date", list: "big", ask: false, season: null, date: null, team: null, pk: null, k: null, tab: 0, game: null, lost: false, open: new Set() };
+const S = { view: "home", find: "date", list: "big", ask: false, first: false, only: null, top: null, season: null, date: null, team: null, pk: null, k: null, tab: 0, game: null, lost: false, open: new Set() };
 const CS = { inning: 9, half: 1, outs: 1, r: [1, 0, 0], diff: -1, balls: 0, strikes: 0, sched: 9, xr: 1 };
 function hash() {
   if (S.view === "calc") return "#calc/" + [CS.inning, CS.half, CS.outs, CS.r[0] + 2 * CS.r[1] + 4 * CS.r[2], CS.diff, CS.balls, CS.strikes, CS.sched, CS.xr].join(".");
   if (S.view === "home") return "#home";
-  return S.pk ? `#review/${S.pk}/${S.k ?? ""}${S.tab ? "/s" : ""}` : "#review";
+  return S.pk ? `#review/${S.pk}/${S.k ?? ""}${S.tab ? "/s" : ""}` : listHash();
 }
+const listHash = () => (S.date && (S.only || S.date !== S.top) ? `#review/${S.date}${S.only ? `/${S.only}` : ""}` : "#review");   // the calendar; the newest day needs no date
 function keep(push) { const h = hash(); if (location.hash !== h) history[push ? "pushState" : "replaceState"](null, "", h); }
 function readHash() {
   const p = location.hash.replace(/^#/, "").split("/");
   S.view = p[0] === "calc" || p[0] === "review" ? p[0] : "home";
   if (S.view === "home") return;
   if (S.view === "review") {
+    S.first = false;
+    if (!/^\d+$/.test(p[1] || "")) {                               // a day (and one team), or the newest day
+      const d = /^(\d{4})-\d\d-\d\d$/.exec(p[1] || "");
+      Object.assign(S, { pk: null, k: null, tab: 0, ask: false, season: d ? +d[1] : null, date: d ? d[0] : null, only: d && /^\d+$/.test(p[2] || "") ? +p[2] : null });
+      return;
+    }
     S.pk = /^\d+$/.test(p[1] || "") ? +p[1] : null; S.k = /^\d+$/.test(p[2] || "") ? +p[2] : null; S.tab = p[3] === "s" ? 1 : 0; S.ask = S.k != null && !S.tab;   // a moment asked for starts by itself
     return;
   }
@@ -85,13 +92,13 @@ function chrome() {
   const x = X();
   document.documentElement.lang = JA() ? "ja" : "en";
   document.title = x.title;
-  $("#title").textContent = x.title; $("#tag").textContent = x.tag;
+  $("#title").textContent = x.title;
   for (const v of ["home", "review", "calc"]) {
     const a = $(`#nav-${v}`); a.textContent = x[`nav_${v}`]; a.classList.toggle("on", S.view === v);
     if (S.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
-  document.querySelectorAll(".lang button").forEach(b => { b.classList.toggle("on", b.dataset.lang === LANG); b.setAttribute("aria-pressed", b.dataset.lang === LANG); });
-  $("#footer").innerHTML = x.footer;
+  document.querySelectorAll(".lang button").forEach(b => { b.classList.toggle("on", b.dataset.lang === LANG); b.hidden = b.dataset.lang === LANG; });   // one button: the other language
+  $("#footer").innerHTML = `<b>${esc(x.title)}</b> ${esc(x.tag)}<br>${x.footer}`;
 }
 let turn = 0;
 async function render(push = false) {
@@ -156,9 +163,10 @@ async function renderHome(me) {
     <section><h2>${esc(x.find_h)}</h2><p class="ink2">${esc(x.find_t(n.toLocaleString("en-US")))}</p><div class="wall">${[...teams].sort((a, b) => tname(...a).localeCompare(tname(...b), JA() ? "ja" : "en")).map(([id, nme]) => `<button type="button" data-team="${id}">${cap(id, nme)}</button>`).join("")}</div>
       <p class="acts"><button type="button" class="b main" id="newest">${esc(x.find_new)}</button><button type="button" class="b" id="byday">${esc(x.find_day)}</button></p></section>
     ${how3d()}</div>`));
-  const go = o => { Object.assign(S, { view: "review", season: meta.seasons[0], date: null, pk: null, k: null, tab: 0 }, o); render(true); scrollTo(0, 0); };
-  app.querySelectorAll("[data-team]").forEach(b => b.onclick = () => go({ find: "team", team: +b.dataset.team }));
-  $("#newest").onclick = $("#byday").onclick = () => go({ find: "date" });
+  const go = o => { Object.assign(S, { view: "review", season: meta.seasons[0], date: null, pk: null, k: null, tab: 0, first: false, only: null }, o); render(true); scrollTo(0, 0); };
+  app.querySelectorAll("[data-team]").forEach(b => b.onclick = () => go({ only: +b.dataset.team }));
+  $("#newest").onclick = () => go({ find: "date", first: true });
+  $("#byday").onclick = () => go({});
   stage3d($("#stage"), me, { pk: hero.pk, sides: hero, wp: () => wp(hero), player: { at: hero.ab, list: [hero.ab], poster: shot(hero) } }).catch(e => { console.warn(e); if (me === turn) $("#stage").append(el(`<p class="muted small">${esc(x.no_feed)}</p>`)); });
 }
 const how3d = () => `<details class="d3"><summary><b>${esc(X().d3h)}</b></summary><dl>${X().d3how.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl></details>`;
@@ -166,9 +174,9 @@ const how3d = () => `<details class="d3"><summary><b>${esc(X().d3h)}</b></summar
 // ---------- look-back: finding a game ----------
 async function renderReview(me) {
   const x = X(), app = $("#app");
-  if (!app.firstElementChild || !app.querySelector("#gamebox")) app.innerHTML = `<p class="muted">${esc(x.loading)}</p>`;
+  if (!app.querySelector("#gamebox, #cal")) app.innerHTML = `<p class="muted">${esc(x.loading)}</p>`;
   const all = (await getJSON("data/index/seasons.json")).seasons;
-  if (S.season == null) S.season = all[0];
+  if (!all.includes(S.season)) { S.season = all[0]; if (!S.pk) S.date = null; }
   let idx = await getJSON(`data/index/${S.season}.json`);
   if (S.pk && !idx.some(g => g.pk === S.pk)) {                    // a game from the address: find its season
     let hit = null;
@@ -178,6 +186,9 @@ async function renderReview(me) {
   if (me !== turn) return;
   const teams = new Map();
   for (const g of idx) { teams.set(g.hid, g.hn); teams.set(g.aid, g.an); }
+  if (S.season === all[0]) S.top = idx[0].date;
+  if (!S.pk && !S.first) return drawFind(app, all, idx, teams);
+  S.first = false;
   const cur = idx.find(g => g.pk === S.pk);
   if (cur) { S.date = cur.date; if (S.team !== cur.hid && S.team !== cur.aid) S.team = cur.hid; }
   const dates = [...new Set(idx.map(g => g.date))];               // newest first
@@ -185,6 +196,7 @@ async function renderReview(me) {
   if (!teams.has(S.team)) S.team = idx[0].hid;
   const pool = idx.filter(g => (S.find === "date" ? g.date === S.date : g.hid === S.team || g.aid === S.team));
   if (!pool.some(g => g.pk === S.pk)) { S.pk = pool[0].pk; S.k = null; S.tab = 0; }
+  const sel = pool.find(g => g.pk === S.pk); S.date = sel.date; if (S.only !== sel.hid && S.only !== sel.aid) S.only = null;
   const di = dates.indexOf(S.date), byDate = S.find === "date";
   const label = g => {
     if (byDate) return `${tname(g.aid, g.an)} ${g.as} - ${g.hs} ${tname(g.hid, g.hn)}`;
@@ -192,7 +204,7 @@ async function renderReview(me) {
     return `${dateText(g.date)} ${own > opp ? x.win : own < opp ? x.loss : x.draw} ${own} - ${opp} ${JA() ? "対" : h ? "vs " : "at "}${o}`;
   };
   const root = el(`<div>
-    ${S.lost ? `<div class="alert">${esc(x.no_game)}</div>` : ""}
+    <p class="back"><a href="${listHash()}">‹ ${esc(x.f_back(dateText(S.date)))}</a></p>
     <div class="find">
       <select id="season" aria-label="${esc(x.season)}">${options(all.map(s => [s, x.year(s)]), S.season)}</select>
       ${byDate ? `<span class="step"><button type="button" class="b" id="older" aria-label="${esc(x.older)}" ${di < dates.length - 1 ? "" : "disabled"}>‹</button><select id="date" aria-label="${esc(x.date)}">${options(dates.map(d => [d, dateText(d)]), S.date)}</select><button type="button" class="b" id="newer" aria-label="${esc(x.newer)}" ${di > 0 ? "" : "disabled"}>›</button></span>`
@@ -200,8 +212,7 @@ async function renderReview(me) {
       <select id="game" aria-label="${esc(x.game)}">${options(pool.map(g => [g.pk, label(g)]), S.pk)}</select>
       <button type="button" class="linkb" id="how">${esc(byDate ? x.by_team : x.by_date)}</button>
     </div><div id="gamebox"><p class="muted">${esc(x.loading)}</p></div></div>`);
-  S.lost = false;
-  const go = o => { Object.assign(S, { pk: null, k: null, tab: 0, list: "big", ask: false }, o); render(true); };
+  const go = o => { Object.assign(S, { pk: null, k: null, tab: 0, list: "big", ask: false, first: true }, o); render(true); };
   const on = (id, f) => { const n = root.querySelector(id); if (n) n[n.tagName === "BUTTON" ? "onclick" : "onchange"] = () => f(n.value); };
   on("#season", v => go({ season: +v, date: null }));
   on("#date", v => go({ date: v }));
@@ -216,6 +227,56 @@ async function renderReview(me) {
   S.game = g;
   if (S.k == null || S.k >= g.tl.length) S.k = L.story(g).top ? L.story(g).top.k : 0;
   drawGame(root.querySelector("#gamebox"), idx.find(q => q.pk === S.pk).type);
+}
+
+// ---------- look-back: the calendar and the games of a day ----------
+const sw = id => `<i class="sw" style="background:${(KIT[id] || ["#6b7280"])[0]}"></i>`;
+function gameRow(g) {
+  const w = g.hs > g.as ? "home" : g.hs < g.as ? "away" : "", side = (s, id, name, n) => { const t = tname(id, name);
+    return `<span class="gt ${s} ${w && w !== s ? "l" : "w"}">${sw(id)}<span class="${JA() && t.length > 9 ? "long" : ""}">${esc(t)}</span><b>${n}</b></span>`; };
+  return `<a class="gm" href="#review/${g.pk}">${side("away", g.aid, g.an, g.as)}<i class="ds">-</i>${side("home", g.hid, g.hn, g.hs)}</a>`;
+}
+function drawFind(app, all, idx, teams) {
+  const x = X(), only = teams.has(S.only) ? S.only : (S.only = null), mine = only ? idx.filter(g => g.hid === only || g.aid === only) : idx;
+  const days = [...new Set(mine.map(g => g.date))];                // newest first, like the index
+  if (!days.includes(S.date)) S.date = (S.date && days.find(d => d <= S.date)) || (S.date ? days[days.length - 1] : days[0]);
+  const ym = S.date.slice(0, 7), y = +ym.slice(0, 4), m = +ym.slice(5), months = [...new Set(days.map(d => d.slice(0, 7)))], mi = months.indexOf(ym), si = all.indexOf(S.season);
+  const tn = only && tname(only, teams.get(only)), lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), len = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells = Array.from({ length: len }, (_, i) => { const d = `${ym}-${String(i + 1).padStart(2, "0")}`;
+    return days.includes(d) ? `<button type="button" id="d-${d}" data-d="${d}" aria-label="${esc(dateText(d))}" aria-pressed="${d === S.date}" class="${d === S.date ? "on" : ""}">${i + 1}</button>` : `<span class="nd">${i + 1}</span>`; }).join("");
+  const pool = mine.filter(g => g.date === S.date), types = [...new Set(pool.map(g => TYPE[LANG][g.type] || ""))].filter(Boolean).join(JA() ? "・" : " / ");
+  const arrow = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const older = mi < months.length - 1 || si < all.length - 1, newer = mi > 0 || si > 0;
+  const month = only ? mine.filter(g => g.date.startsWith(ym)) : [];
+  const root = el(`<div class="finder"><div class="fl">
+      ${S.lost ? `<div class="alert" role="alert">${esc(x.no_game)}</div>` : ""}
+      <h1>${esc(x.f_h)}</h1><p class="ink2">${esc(x.f_p)}</p>
+      <div class="cal" id="cal"><div class="cm"><button type="button" id="prevm" aria-label="${esc(x.f_prev)}" ${older ? "" : "disabled"}>${arrow("M15 6l-6 6 6 6")}</button>
+          <span><select id="season" aria-label="${esc(x.season)}">${options(all.map(s => [s, x.year(s)]), S.season)}</select><select id="month" aria-label="${esc(x.month)}">${options(months.map(v => [v, x.f_m(+v.slice(5))]).reverse(), ym)}</select></span>
+          <button type="button" id="nextm" aria-label="${esc(x.f_next)}" ${newer ? "" : "disabled"}>${arrow("M9 6l6 6-6 6")}</button></div>
+        <div class="days">${x.f_wd.map((w, i) => `<span class="wd${i % 6 ? "" : i ? " sat" : " sun"}">${esc(w)}</span>`).join("")}${"<span></span>".repeat(lead)}${cells}</div>
+        <p class="muted small">${esc(x.f_mark(tn))}</p></div>
+      <label class="one">${esc(x.f_only)}<select id="team">${options([[0, x.f_all], ...[...teams].map(([id, n]) => [id, tname(id, n)]).sort((a, b) => a[1].localeCompare(b[1], JA() ? "ja" : "en"))], only || 0)}</select></label></div>
+    <div class="fr"><div class="fh"><h2 id="day">${esc(dateText(S.date))}<span class="pcx">${esc(x.f_day[1])}</span></h2><p class="muted">${esc(x.f_n(types, pool.length))}<span class="pcx">${esc(x.f_press)}</span></p></div>
+      <div class="gms" id="games">${pool.map(gameRow).join("")}</div><p class="ink2 small phx">${esc(x.f_press2)}</p>
+      ${only ? `<h2 class="th2">${esc(x.f_team(tn, m, y))}</h2><div class="tms" id="teamgames">${month.map(g => { const h = g.hid === only, own = h ? g.hs : g.as, opp = h ? g.as : g.hs, o = h ? tname(g.aid, g.an) : tname(g.hid, g.hn);
+        return `<a href="#review/${g.pk}"><span>${esc(dateText(g.date))}</span><b>${own > opp ? x.win : own < opp ? x.loss : x.draw} ${own}-${opp}</b><span>${JA() ? "対" : h ? "vs " : "at "}${esc(o)}</span></a>`; }).join("")}</div>` : ""}</div></div>`);
+  S.lost = false;
+  const go = o => { Object.assign(S, o); return render(true); };
+  root.querySelectorAll("[data-d]").forEach(b => b.onclick = async () => { await go({ date: b.dataset.d }); showDay(); });
+  const inMonth = v => days.find(d => d.startsWith(v)), end = s => `${s}-12-31`;   // a month opens on its last game day
+  root.querySelector("#month").onchange = e => go({ date: inMonth(e.target.value) });
+  root.querySelector("#season").onchange = e => go({ season: +e.target.value, date: `${e.target.value}-${ym.slice(5)}-31` });
+  root.querySelector("#prevm").onclick = () => go(mi < months.length - 1 ? { date: inMonth(months[mi + 1]) } : { season: all[si + 1], date: end(all[si + 1]) });
+  root.querySelector("#nextm").onclick = async () => { if (mi > 0) return go({ date: inMonth(months[mi - 1]) });
+    const ix = await getJSON(`data/index/${all[si - 1]}.json`).catch(() => null), f = ix && ix[ix.length - 1].date.slice(0, 7);   // the first month of the next season
+    return go({ season: all[si - 1], date: f ? `${f}-31` : null }); };
+  root.querySelector("#team").onchange = e => go({ only: +e.target.value || null });
+  root.querySelectorAll("a[href]").forEach(a => a.addEventListener("click", () => { S.find = only ? "team" : "date"; if (only) S.team = only; }));
+  app.replaceChildren(root);
+}
+function showDay() {                                              // on a phone the games are under the calendar: bring the first ones into view
+  const h = $("#day"), r = h && h.getBoundingClientRect(); if (r && r.top > innerHeight * .6) scrollBy({ top: r.top - innerHeight * .5, behavior: calm() ? "auto" : "smooth" });
 }
 
 // ---------- look-back: the game ----------
@@ -495,9 +556,9 @@ async function drawCalc(meta) {
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => {
   LANG = b.dataset.lang;
   try { localStorage.setItem("wp_lang", LANG); } catch (e) { /* storage blocked */ }
-  render();
+  render(); $(`.lang button:not([hidden])`).focus();
 });
-const moved = () => { if (location.hash !== hash()) { const v = `${S.view}${S.pk}`; readHash(); S.list = "big"; render(); if (v !== `${S.view}${S.pk}`) scrollTo(0, 0); } };
+const moved = () => { if (location.hash !== hash()) { const v = `${S.view}${S.pk}`, game = S.view === "review" && S.pk; readHash(); S.list = "big"; const done = render(); if (v !== `${S.view}${S.pk}`) scrollTo(0, 0); if (game && S.view === "review" && !S.pk) done.then(showDay); } };
 window.addEventListener("popstate", moved);
 window.addEventListener("hashchange", moved);
 readHash();
