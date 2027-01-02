@@ -31,7 +31,7 @@ const R3 = '#auto:not([hidden])';                                 // the 3D play
       await p.open('#review/776147');
       ok((await T('header.res .away b')) === '8' && (await T('header.res .home b')) === '9' && (await T('.lead')).includes('ガーディアンズの勝ち'), 'score'); ok((await T('.lead')).includes('10回表に6%'), 'lowest');
       ok((await p.locator('.mk').count()) === 3 && (await p.locator('.no').count()) === 3, 'three marks'); ok((await T('#now')).includes('10回裏') && (await T('#now')).includes('29% → 100%') && (await T('.plays .on')).includes('最大の山場'), 'opens on the biggest swing');
-      ok((await T('.pp')) === '▶', 'waits for the reader');
+      ok((await T('.pp')) === '▶', 'waits for the reader'); { await p.waitForSelector('.tags .b', { state: 'attached' }); const t = await p.evaluate(() => [...document.querySelectorAll('.tags span')].map(e => e.offsetHeight)); ok(Math.max(...t) < 30, `height of the names ${t}`); } // labels, not buttons (44 px)
       const same = async m => { const k = +p.url().split('/').pop(), on = await p.locator('.plays .on').getAttribute('data-k').catch(() => null); ok(on == null || +on === k, 'list = address ' + m); const now = await T('#now b'); ok((await T('.plays .on b')) === now, 'list = line ' + m); return k; };
       // the line, the marks, the list and the player lead to one another
       await p.click('.mk >> nth=0'); ok((await T('#now')).includes('2回表') && (await T('.pp')) === '⏸', 'mark'); ok((await same('mark')) === +(await p.locator('.mk').first().getAttribute('data-k')), 'mark k');

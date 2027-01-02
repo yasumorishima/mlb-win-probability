@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
   const phone = async () => {
     const o = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }, f = await b.newPage(o); await f.goto(U + '#home'); await f.waitForSelector('#stage canvas'); await f.waitForTimeout(500); await f.screenshot({ path: `${out}/p0.png` });
     const g = await open(o, '#review/775300'); await g.locator('.ctl input').fill('960'); await g.waitForTimeout(1600); await g.evaluate(() => { document.activeElement.blur(); document.querySelector('#stage').scrollIntoView(); }); await g.screenshot({ path: `${out}/p1.png` });
-    await g.evaluate(() => document.querySelector('.play .card').scrollIntoView()); await g.screenshot({ path: `${out}/p2.png` });
+    await g.evaluate(() => document.querySelector('#line').closest('.card').scrollIntoView()); await g.screenshot({ path: `${out}/p2.png` });
   };
   await Promise.all([film(), phone()]); await b.close();
 })();
